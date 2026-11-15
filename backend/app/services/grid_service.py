@@ -186,24 +186,30 @@ async def _ensure_runtime(db: AsyncSession, grid: Grid) -> tuple[GridEngine, Gri
         return engine, state
 
     executor = await _create_executor(grid.account, grid)
-    engine = GridEngine(_params_from_grid(grid), executor)
-    state = _state_from_grid(grid)
-    if isinstance(executor, PaperExecutor):
-        executor.seed_open_orders(state.orders)
+    try:
+        engine = GridEngine(_params_from_grid(grid), executor)
+        state = _state_from_grid(grid)
+        if isinstance(executor, PaperExecutor):
+            executor.seed_open_orders(state.orders)
 
-    # Только Worker вызывает _ensure_runtime и только он имеет право строить
-    # сетку/размещать ордера. API лишь меняет статус и отправляет команду.
-    if grid.status == GridStatus.RUNNING and not any(
-        order.status == OrderStatus.PLACED for order in state.orders
-    ):
-        ticker = await executor.get_ticker()
-        center_price = ticker.mid if ticker.mid > 0 else grid.grid_step * Decimal("10")
-        new_state = await engine.build_initial_grid(center_price)
-        new_state.realized_pnl = state.realized_pnl
-        new_state.realized_base_pnl = state.realized_base_pnl
-        new_state.total_trades = state.total_trades
-        state = new_state
-        await _persist_state(db, grid, state)
+        # Только Worker вызывает _ensure_runtime и только он имеет право строить
+        # сетку/размещать ордера. API лишь меняет статус и отправляет команду.
+        if grid.status == GridStatus.RUNNING and not any(
+            order.status == OrderStatus.PLACED for order in state.orders
+        ):
+            ticker = await executor.get_ticker()
+            center_price = ticker.mid if ticker.mid > 0 else grid.grid_step * Decimal("10")
+            new_state = await engine.build_initial_grid(center_price)
+            new_state.realized_pnl = state.realized_pnl
+            new_state.realized_base_pnl = state.realized_base_pnl
+            new_state.total_trades = state.total_trades
+            state = new_state
+            await _persist_state(db, grid, state)
+    except Exception:
+        # Executor ещё не принадлежит registry: при ошибке инициализации его
+        # нужно закрыть здесь, иначе каждый повторный тик оставляет aiohttp-сессию.
+        await executor.close()
+        raise
 
     registry.executors[grid.id] = executor
     registry.engines[grid.id] = engine

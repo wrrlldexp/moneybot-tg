@@ -87,6 +87,30 @@ async def main() -> None:
                     consecutive_timeouts = 0
             except asyncio.CancelledError:
                 raise
+            except ValueError as exc:
+                # Ошибки математики/баланса не лечатся повтором каждого тика.
+                # Фиксируем сетку как ошибочную и освобождаем соединение с биржей.
+                async with AsyncSessionLocal() as session:
+                    grid = await session.get(Grid, grid_id)
+                    if grid is not None:
+                        grid.status = GridStatus.ERROR
+                        await session.commit()
+                executor = registry.executors.pop(grid_id, None)
+                if executor is not None:
+                    try:
+                        await executor.close()
+                    except Exception:
+                        pass
+                registry.engines.pop(grid_id, None)
+                registry.states.pop(grid_id, None)
+                await bot_logger.error(
+                    f"Сетка остановлена из-за ошибки конфигурации или баланса: {exc}",
+                    grid_id=grid_id,
+                    exc=exc,
+                )
+                _tasks.pop(grid_id, None)
+                _last_tick.pop(grid_id, None)
+                return
             except Exception as exc:
                 # If grid was deleted from DB, stop the loop
                 if "No row was found" in str(exc):
