@@ -20,6 +20,9 @@ class OrderResult(StrategyModel):
     exchange_order_id: str
     success: bool
     error: str | None = None
+    # Фактические параметры после округления по правилам биржи.
+    price: Decimal | None = None
+    amount: Decimal | None = None
 
 
 class Ticker(StrategyModel):

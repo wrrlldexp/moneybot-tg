@@ -112,7 +112,7 @@ class PaperExecutor(Executor):
         order_id = f"paper-{self._counter}"
         self.orders[order_id] = PaperOrder(order_id, side, price, amount)
         await self._process_orders()
-        return OrderResult(exchange_order_id=order_id, success=True)
+        return OrderResult(exchange_order_id=order_id, success=True, price=price, amount=amount)
 
     async def cancel_order(self, exchange_order_id: str) -> bool:
         order = self.orders.get(exchange_order_id)

@@ -149,12 +149,20 @@ class GridEngine:
         result = await self.executor.place_order(side, price, lot)
         if not result.success:
             return None
+        actual_price = result.price if result.price is not None else price
+        actual_amount = result.amount if result.amount is not None else lot
+        if side == OrderSide.BUY:
+            pair_buy = actual_price
+            pair_sell = actual_price + self.params.profit_step
+        else:
+            pair_sell = actual_price
+            pair_buy = actual_price - self.params.profit_step
         return LiveOrder(
             id=uuid.uuid4(),
             side=side,
-            price=price_buy,
-            price_sell=price_sell,
-            amount=lot,
+            price=pair_buy,
+            price_sell=pair_sell,
+            amount=actual_amount,
             status=OrderStatus.PLACED,
             exchange_order_id=result.exchange_order_id,
             grid_index=grid_index,
@@ -288,12 +296,20 @@ class GridEngine:
         result = await self.executor.place_order(new_side, price, amount)
         if not result.success:
             return None
+        actual_price = result.price if result.price is not None else price
+        actual_amount = result.amount if result.amount is not None else amount
+        if new_side == OrderSide.BUY:
+            pair_buy = actual_price
+            pair_sell = actual_price + self.params.profit_step
+        else:
+            pair_sell = actual_price
+            pair_buy = actual_price - self.params.profit_step
         return LiveOrder(
             id=uuid.uuid4(),
             side=new_side,
-            price=source.price,
-            price_sell=source.price_sell,
-            amount=amount,
+            price=pair_buy,
+            price_sell=pair_sell,
+            amount=actual_amount,
             status=OrderStatus.PLACED,
             exchange_order_id=result.exchange_order_id,
             grid_index=source.grid_index,

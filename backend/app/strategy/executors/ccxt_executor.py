@@ -253,23 +253,40 @@ class CcxtExecutor(BaseExecutor):
 
     @retry_with_backoff()
     async def place_order(self, side: OrderSide, price: Decimal, amount: Decimal) -> OrderResult:
+        # Use the exchange precision *before* validating or submitting.  A
+        # value such as 5.00000000 USDT can become 4.99 after LOT_SIZE
+        # rounding, which Binance correctly rejects as NOTIONAL.
+        market = self.exchange.market(self.symbol)
+        actual_price = Decimal(str(self.exchange.price_to_precision(self.symbol, float(price))))
+        actual_amount = Decimal(str(self.exchange.amount_to_precision(self.symbol, float(amount))))
+        min_cost = market.get("limits", {}).get("cost", {}).get("min")
+        if actual_price <= 0 or actual_amount <= 0:
+            return OrderResult(exchange_order_id="", success=False, error="invalid_precision")
+        if min_cost is not None and actual_price * actual_amount < Decimal(str(min_cost)):
+            return OrderResult(
+                exchange_order_id="", success=False,
+                error=f"min_notional:{min_cost}", price=actual_price, amount=actual_amount,
+            )
         log.info(
             "ccxt_executor.place_order",
             exchange=self.exchange_id,
             symbol=self.symbol,
             side=side.value,
-            price=str(price),
-            amount=str(amount),
+            price=str(actual_price),
+            amount=str(actual_amount),
         )
         try:
             order = await self.exchange.create_limit_order(
                 self.symbol,
                 side.value,
-                float(amount),
-                float(price),
+                float(actual_amount),
+                float(actual_price),
                 params={"timeInForce": "GTC"},
             )
-            return OrderResult(exchange_order_id=str(order["id"]), success=True)
+            return OrderResult(
+                exchange_order_id=str(order["id"]), success=True,
+                price=actual_price, amount=actual_amount,
+            )
         except ccxt.InsufficientFunds:
             log.warning("ccxt_executor.insufficient_funds", exchange=self.exchange_id, symbol=self.symbol)
             return OrderResult(exchange_order_id="", success=False, error="insufficient_funds")

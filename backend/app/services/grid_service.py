@@ -122,6 +122,9 @@ async def _persist_state(db: AsyncSession, grid: Grid, state: GridState) -> None
         else:
             model.status = live_order.status
             model.side = live_order.side
+            model.grid_index = live_order.grid_index
+            model.price = live_order.price
+            model.price_sell = live_order.price_sell
             model.amount = live_order.amount
             model.prepay = live_order.prepay
             model.re_buy = live_order.re_buy
