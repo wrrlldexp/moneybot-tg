@@ -352,6 +352,19 @@ class GridEngine:
             )
             if new_order is not None:
                 new_orders.append(new_order)
+            else:
+                # После отмены старой подсетки нельзя оставлять её частично
+                # восстановленной: это меняет математику adaptive-стратегии.
+                cancel_results = await asyncio.gather(
+                    *(self.executor.cancel_order(item.exchange_order_id) for item in new_orders),
+                    return_exceptions=True,
+                )
+                failed = sum(result is not True for result in cancel_results)
+                suffix = f"; не удалось отменить {failed} новых ордеров" if failed else ""
+                raise ValueError(
+                    "Адаптивный сдвиг не создан целиком: биржа отклонила уровень"
+                    f"{suffix}"
+                )
 
         state.orders.extend(new_orders)
         state.last_boundary_hit_at = None
