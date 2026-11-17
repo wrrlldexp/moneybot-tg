@@ -95,6 +95,7 @@ BINANCE_RETRY_CODES = {
 }
 # Binance codes that are permanent failures
 BINANCE_PERMANENT_CODES = {
+    -1013,  # FILTER_FAILURE — violates exchange lot/notional filter
     -1022,  # INVALID_SIGNATURE
     -2010,  # NEW_ORDER_REJECTED
     -2011,  # CANCEL_REJECTED

@@ -192,6 +192,26 @@ async def _ensure_runtime(db: AsyncSession, grid: Grid) -> tuple[GridEngine, Gri
         if isinstance(executor, PaperExecutor):
             executor.seed_open_orders(state.orders)
 
+        # Биржа — источник истины по активным приказам.  Если на ней есть
+        # неизвестный БД ордер этой пары, запрещаем дальнейшую торговлю: иначе
+        # повторная инициализация создаст дубли поверх уже существующих заявок.
+        if grid.mode == GridMode.LIVE:
+            open_orders = await executor.get_open_orders()
+            if open_orders is None:
+                raise RuntimeError("Не удалось получить открытые ордера биржи для сверки сетки")
+            known_ids = {
+                order.exchange_order_id
+                for order in state.orders
+                if order.status == OrderStatus.PLACED and order.exchange_order_id
+            }
+            remote_ids = {item["id"] for item in open_orders if item.get("id")}
+            unknown_ids = remote_ids - known_ids
+            if unknown_ids:
+                raise ValueError(
+                    "Рассинхронизация с биржей: обнаружены ордера без записей сетки "
+                    f"({', '.join(sorted(unknown_ids))})"
+                )
+
         # Только Worker вызывает _ensure_runtime и только он имеет право строить
         # сетку/размещать ордера. API лишь меняет статус и отправляет команду.
         if grid.status == GridStatus.RUNNING and not any(

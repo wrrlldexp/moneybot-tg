@@ -44,6 +44,21 @@ class GridEngine:
         available_base = balance.base
         available_quote = balance.quote
 
+        async def abort_initial_build(reason: str) -> None:
+            """Compensate an incomplete initial build before exposing any state.
+
+            An order can be accepted by an exchange while a later level is
+            rejected.  Keeping that partial result is unsafe: the next worker
+            tick would regard the grid as absent and create a second set.
+            """
+            cancel_results = await asyncio.gather(
+                *(self.executor.cancel_order(order.exchange_order_id) for order in orders),
+                return_exceptions=True,
+            )
+            failed = sum(result is not True for result in cancel_results)
+            suffix = f"; не удалось отменить {failed} созданных ордеров" if failed else ""
+            raise ValueError(f"Начальная сетка не создана целиком: {reason}{suffix}")
+
         for level in range(1, self.params.levels_below + 1):
             price_buy = center_price - (self.params.grid_step * Decimal(level))
             price_sell = price_buy + self.params.profit_step
@@ -52,13 +67,15 @@ class GridEngine:
             lot = self._calc_lot(price_buy)
             cost = _trunc8(lot * price_buy)
             if cost > available_quote:
-                continue
+                await abort_initial_build("недостаточно котировочной валюты для всех BUY-уровней")
             order = await self._place_grid_order(
                 OrderSide.BUY, price_buy, price_sell, idx,
             )
             if order is not None:
                 orders.append(order)
                 available_quote -= cost
+            else:
+                await abort_initial_build(f"биржа отклонила BUY-уровень {level}")
             idx += 1
         for level in range(1, self.params.levels_above + 1):
             price_sell = center_price + (self.params.grid_step * Decimal(level))
@@ -67,13 +84,15 @@ class GridEngine:
                 continue
             lot = self._calc_lot(price_sell)
             if lot > available_base:
-                continue
+                await abort_initial_build("недостаточно базовой валюты для всех SELL-уровней")
             order = await self._place_grid_order(
                 OrderSide.SELL, price_buy, price_sell, idx,
             )
             if order is not None:
                 orders.append(order)
                 available_base -= lot
+            else:
+                await abort_initial_build(f"биржа отклонила SELL-уровень {level}")
             idx += 1
         if not orders:
             raise ValueError(
