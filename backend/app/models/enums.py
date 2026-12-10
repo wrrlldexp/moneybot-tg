@@ -33,6 +33,7 @@ class StrategyType(str, enum.Enum):
     """
 
     SIMPLE = "simple"
+    CASHFLOW = "cashflow"
     ADAPTIVE = "adaptive"
     REVERSE = "reverse"
 

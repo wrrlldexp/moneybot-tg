@@ -83,6 +83,26 @@ def test_create_adaptive_grid(client, auth_headers, seeded_users) -> None:
     assert float(created.json()["capitalization_percent"]) == 50
 
 
+def test_create_cashflow_grid_keeps_its_own_parameters(client, auth_headers, seeded_users) -> None:
+    account = client.post(
+        "/api/accounts/", headers=auth_headers["admin"],
+        json={"name": "Cashflow Paper", "exchange": "binance", "api_key": "key", "api_secret": "secret", "is_testnet": True},
+    ).json()
+    created = client.post(
+        "/api/grids/", headers=auth_headers["admin"],
+        json={
+            "account_id": account["id"], "name": "Cashflow Grid", "symbol": "BTC/USDT",
+            "mode": "paper", "strategy": "cashflow", "lot_size": "0.1",
+            "profit_step": "50", "grid_step": "100", "levels_above": 1, "levels_below": 1,
+            "cashflow_sublot_count": 4, "cashflow_time_shift_sec": 30,
+        },
+    )
+    assert created.status_code == 200
+    assert created.json()["strategy"] == "cashflow"
+    assert created.json()["cashflow_sublot_count"] == 4
+    assert created.json()["cashflow_time_shift_sec"] == 30
+
+
 def test_superadmin_can_access_admin_grid(client, auth_headers, seeded_users) -> None:
     owner_account = client.post(
         "/api/accounts/",

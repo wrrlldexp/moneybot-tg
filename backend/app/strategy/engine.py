@@ -36,6 +36,8 @@ class GridEngine:
     async def build_initial_grid(self, center_price: Decimal) -> GridState:
         """Раскладывает сетку от min до max с шагом grid_step и маржой profit_step."""
         self._validate_grid_math(center_price)
+        if self._is_cashflow:
+            return await self._build_cashflow_initial_grid(center_price)
         orders: list[LiveOrder] = []
         idx = 0
 
@@ -99,6 +101,63 @@ class GridEngine:
                 "Не удалось разместить ни одного ордера сетки: проверьте доступный "
                 "баланс базовой и котировочной валют, минимальный размер ордера и настройки уровней."
             )
+        return GridState(center_price=center_price, orders=orders)
+
+    async def _build_cashflow_initial_grid(self, center_price: Decimal) -> GridState:
+        """Plan Simple levels as durable, independently scheduled sublots.
+
+        No exchange request is made here.  The worker persists PENDING entries
+        first, then ``tick`` releases only due sublots.  Therefore a worker
+        restart cannot collapse a time-shifted lot into simultaneous orders.
+        """
+        count = self.params.cashflow_sublot_count
+        if count < 1 or self.params.cashflow_time_shift_sec < 0:
+            raise ValueError("Некорректные параметры cashflow sublot")
+        balance = await self.executor.get_balance()
+        required_quote = Decimal("0")
+        required_base = Decimal("0")
+        planned: list[tuple[OrderSide, Decimal, Decimal, Decimal]] = []
+
+        for level in range(1, self.params.levels_below + 1):
+            buy = center_price - self.params.grid_step * Decimal(level)
+            if buy <= 0:
+                continue
+            amount = self._calc_lot(buy)
+            required_quote += _trunc8(amount * buy)
+            planned.append((OrderSide.BUY, buy, buy + self.params.profit_step, amount))
+        for level in range(1, self.params.levels_above + 1):
+            sell = center_price + self.params.grid_step * Decimal(level)
+            amount = self._calc_lot(sell)
+            required_base += amount
+            planned.append((OrderSide.SELL, sell - self.params.profit_step, sell, amount))
+
+        if not planned:
+            raise ValueError("У cashflow-сетки нет допустимых уровней")
+        if required_quote > balance.quote:
+            raise ValueError("Недостаточно котировочной валюты для всех BUY-уровней cashflow")
+        if required_base > balance.base:
+            raise ValueError("Недостаточно базовой валюты для всех SELL-уровней cashflow")
+
+        now = datetime.now(UTC)
+        orders: list[LiveOrder] = []
+        index = 0
+        for side, buy, sell, total_amount in planned:
+            # Last part receives the remainder, so sublots exactly add up to
+            # the parent lot despite decimal truncation.
+            part = _trunc8(total_amount / Decimal(count))
+            allocated = Decimal("0")
+            for sublot_index in range(count):
+                amount = total_amount - allocated if sublot_index == count - 1 else part
+                allocated += amount
+                if amount <= 0:
+                    raise ValueError("Размер sublot после деления стал нулевым")
+                orders.append(LiveOrder(
+                    id=uuid.uuid4(), side=side, price=buy, price_sell=sell,
+                    amount=amount, status=OrderStatus.PENDING, exchange_order_id="",
+                    grid_index=index,
+                    scheduled_at=now + timedelta(seconds=self.params.cashflow_time_shift_sec * sublot_index),
+                ))
+                index += 1
         return GridState(center_price=center_price, orders=orders)
 
     def _validate_grid_math(self, center_price: Decimal) -> None:
@@ -175,6 +234,40 @@ class GridEngine:
     @property
     def _is_adaptive(self) -> bool:
         return get_strategy(self.params.strategy).boundary_action == "shift"
+
+    @property
+    def _is_cashflow(self) -> bool:
+        return self.params.strategy == StrategyType.CASHFLOW
+
+    async def _release_due_cashflow_sublots(self, state: GridState, now: datetime) -> None:
+        """Place only persisted sublots whose time shift has elapsed."""
+        due = [
+            order for order in state.orders
+            if order.status == OrderStatus.PENDING
+            and order.scheduled_at is not None and order.scheduled_at <= now
+        ]
+        placed_now: list[LiveOrder] = []
+        for pending in due:
+            placed = await self._place_grid_order(
+                pending.side, pending.price, pending.price_sell,
+                pending.grid_index, pending.amount,
+            )
+            if placed is None:
+                # This batch is all-or-nothing.  Existing earlier sublots stay
+                # independent; only the current release batch is rolled back.
+                await asyncio.gather(
+                    *(self.executor.cancel_order(order.exchange_order_id) for order in placed_now),
+                    return_exceptions=True,
+                )
+                for order in placed_now:
+                    order.status = OrderStatus.CANCELLED
+                raise ValueError("Биржа отклонила запланированный cashflow sublot")
+            pending.status = placed.status
+            pending.exchange_order_id = placed.exchange_order_id
+            pending.price = placed.price
+            pending.price_sell = placed.price_sell
+            pending.amount = placed.amount
+            placed_now.append(pending)
 
     @property
     def _is_capitalization(self) -> bool:
@@ -417,6 +510,8 @@ class GridEngine:
                 await asyncio.sleep(0.15)
                 await self.executor.cancel_order(order.exchange_order_id)
                 order.status = OrderStatus.CANCELLED
+            elif order.status == OrderStatus.PENDING:
+                order.status = OrderStatus.CANCELLED
 
         new_state = await self.build_initial_grid(new_center_price)
         new_state.realized_pnl = state.realized_pnl
@@ -430,6 +525,8 @@ class GridEngine:
     # ------------------------------------------------------------------
 
     async def tick(self, state: GridState, now: datetime) -> GridState:
+        if self._is_cashflow:
+            await self._release_due_cashflow_sublots(state, now)
         ticker = await self.executor.get_ticker()
 
         # Защита от некорректного тикера (bid/ask = 0 или спред > 5%)

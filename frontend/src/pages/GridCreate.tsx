@@ -12,6 +12,7 @@ import { Select } from "../components/Select";
 
 const STRATEGY_LABELS: Record<StrategyType, string> = {
   simple: "Простая",
+  cashflow: "Cashflow",
   adaptive: "Адаптивная",
   reverse: "Реверс",
 };
@@ -36,11 +37,14 @@ export function GridCreatePage() {
     levels_below: "3",
     rebuild_timeout_sec: "3600",
     adaptive_timer_sec: "15",
+    cashflow_sublot_count: "1",
+    cashflow_time_shift_sec: "0",
     auto_convert_to: "",
   });
 
   const [error, setError] = useState<string | null>(null);
   const isAdaptive = form.strategy === "adaptive";
+  const isCashflow = form.strategy === "cashflow";
 
   const submit = async () => {
     setError(null);
@@ -57,6 +61,8 @@ export function GridCreatePage() {
         levels_below: Number(form.levels_below) || 0,
         rebuild_timeout_sec: Number(form.rebuild_timeout_sec) || 3600,
         adaptive_timer_sec: Number(form.adaptive_timer_sec) || 15,
+        cashflow_sublot_count: Number(form.cashflow_sublot_count) || 1,
+        cashflow_time_shift_sec: Number(form.cashflow_time_shift_sec) || 0,
         auto_convert_to: form.auto_convert_to || null,
         capitalization_percent: Number(form.capitalization_percent),
         capitalization_max_order_quote: form.capitalization_max_order_quote || null,
@@ -157,6 +163,21 @@ export function GridCreatePage() {
           <div>
             <Input value={form.adaptive_timer_sec} onChange={(event) => setForm({ ...form, adaptive_timer_sec: event.target.value })} placeholder="Таймер адаптации (сек)" />
             <div className="mt-1 text-[10px] text-white/30">Минимальный интервал между сдвигами подсетки</div>
+          </div>
+        </>
+      )}
+      {isCashflow && (
+        <>
+          <h2 className="text-lg font-semibold">Cashflow: дробление лота</h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <Input value={form.cashflow_sublot_count} onChange={(event) => setForm({ ...form, cashflow_sublot_count: event.target.value })} placeholder="Количество sublot" />
+              <div className="mt-1 text-[10px] text-white/30">Каждый уровень simple делится на это число независимых ордеров</div>
+            </div>
+            <div>
+              <Input value={form.cashflow_time_shift_sec} onChange={(event) => setForm({ ...form, cashflow_time_shift_sec: event.target.value })} placeholder="Задержка между sublot, сек" />
+              <div className="mt-1 text-[10px] text-white/30">Первый sublot ставится сразу, остальные — последовательно по таймеру</div>
+            </div>
           </div>
         </>
       )}

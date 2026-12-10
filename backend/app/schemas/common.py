@@ -47,6 +47,7 @@ class GridOrderResponse(ORMModel):
     count_complete: int
     created_at: datetime
     filled_at: datetime | None
+    scheduled_at: datetime | None
 
 
 class TradeEventResponse(ORMModel):
@@ -76,6 +77,8 @@ class GridResponse(ORMModel):
     grid_step: Decimal
     levels_above: int
     levels_below: int
+    cashflow_sublot_count: int
+    cashflow_time_shift_sec: int
     rebuild_timeout_sec: int
     last_boundary_hit_at: datetime | None
     # Адаптивные параметры

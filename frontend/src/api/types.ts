@@ -1,7 +1,7 @@
 export type UserRole = "ultraadmin" | "superadmin" | "admin" | "viewer";
 export type GridMode = "paper" | "live";
 export type GridStatus = "draft" | "running" | "stopping" | "stopped" | "error";
-export type StrategyType = "simple" | "adaptive" | "reverse";
+export type StrategyType = "simple" | "cashflow" | "adaptive" | "reverse";
 export type OrderSide = "buy" | "sell";
 export type OrderStatus = "pending" | "placed" | "filled" | "cancelled" | "wait" | "error";
 
@@ -55,6 +55,8 @@ export interface Grid {
   grid_step: string;
   levels_above: number;
   levels_below: number;
+  cashflow_sublot_count: number;
+  cashflow_time_shift_sec: number;
   rebuild_timeout_sec: number;
   last_boundary_hit_at: string | null;
   // Адаптивные параметры
@@ -96,6 +98,7 @@ export interface GridOrder {
   count_complete: number;
   created_at: string;
   filled_at: string | null;
+  scheduled_at?: string | null;
 }
 
 export interface TradeEvent {

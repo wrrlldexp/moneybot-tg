@@ -37,6 +37,7 @@ import { useAuthStore } from "../store/auth";
 
 const strategyMeta: Record<string, { label: string; color: string; soft: string }> = {
   simple: { label: "Simple", color: "#60a5fa", soft: "bg-blue-400/10 text-blue-300" },
+  cashflow: { label: "Cashflow", color: "#34d399", soft: "bg-emerald-400/10 text-emerald-300" },
   adaptive: { label: "Adaptive", color: "#a78bfa", soft: "bg-violet-400/10 text-violet-300" },
   reverse: { label: "Reverse", color: "#fb923c", soft: "bg-orange-400/10 text-orange-300" },
 };

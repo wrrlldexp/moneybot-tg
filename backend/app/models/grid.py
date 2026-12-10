@@ -68,6 +68,10 @@ class Grid(Base, UUIDMixin, TimestampMixin):
     levels_above: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     levels_below: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
 
+    # Cashflow: один lot делится на N независимых sublot.
+    cashflow_sublot_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    cashflow_time_shift_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
     # Адаптивность — rebuild (для простых стратегий)
     rebuild_timeout_sec: Mapped[int] = mapped_column(
         Integer, nullable=False, default=3600
@@ -203,6 +207,9 @@ class GridOrder(Base, UUIDMixin, TimestampMixin):
     )  # кол-во завершённых циклов buy→sell
 
     filled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    scheduled_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 

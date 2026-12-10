@@ -36,6 +36,8 @@ class GridCreate(BaseModel):
     rebuild_timeout_sec: int = Field(default=0, ge=0, le=86400)
     # Адаптивные параметры (для strategy adaptive / adaptive_cap)
     adaptive_timer_sec: int = Field(default=15, ge=5, le=3600)
+    cashflow_sublot_count: int = Field(default=1, ge=1, le=100)
+    cashflow_time_shift_sec: int = Field(default=0, ge=0, le=86400)
     auto_convert_to: str | None = Field(default=None, max_length=10, description="Валюта для авто-конвертации прибыли (например USDC)")
 
 
@@ -54,6 +56,8 @@ class GridUpdate(BaseModel):
     levels_below: int | None = None
     rebuild_timeout_sec: int | None = None
     adaptive_timer_sec: int | None = None
+    cashflow_sublot_count: int | None = Field(default=None, ge=1, le=100)
+    cashflow_time_shift_sec: int | None = Field(default=None, ge=0, le=86400)
     auto_convert_to: str | None = None
 
 

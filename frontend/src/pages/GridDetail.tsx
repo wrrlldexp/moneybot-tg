@@ -17,6 +17,7 @@ import { useToast } from "../components/Toast";
 
 const STRATEGY_LABELS: Record<string, string> = {
   simple: "Простая",
+  cashflow: "Cashflow",
   reverse: "Реверс",
   adaptive: "Адаптивная",
 };

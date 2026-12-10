@@ -5,8 +5,8 @@ from app.strategy.policies import OrderSizingPolicy
 from app.strategy.strategies import get_strategy
 
 
-def test_exactly_three_exclusive_strategies() -> None:
-    assert {item.value for item in StrategyType} == {"simple", "adaptive", "reverse"}
+def test_registered_exclusive_strategies() -> None:
+    assert {item.value for item in StrategyType} == {"simple", "cashflow", "adaptive", "reverse"}
     assert get_strategy(StrategyType.SIMPLE).boundary_action == "rebuild"
     assert get_strategy(StrategyType.ADAPTIVE).boundary_action == "shift"
     assert get_strategy(StrategyType.REVERSE).accumulation_currency == "base"

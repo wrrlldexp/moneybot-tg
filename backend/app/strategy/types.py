@@ -55,6 +55,8 @@ class GridParams(StrategyModel):
     capitalization_enabled: bool = False
     capitalization_percent: Decimal = Decimal("100")
     capitalization_max_order_quote: Decimal | None = None
+    cashflow_sublot_count: int = 1
+    cashflow_time_shift_sec: int = 0
 
 
 class PlannedOrder(StrategyModel):
@@ -80,6 +82,7 @@ class LiveOrder:
     count_complete: int = 0
     created_at: datetime | None = None
     filled_at: datetime | None = None
+    scheduled_at: datetime | None = None
 
 
 @dataclass(slots=True)

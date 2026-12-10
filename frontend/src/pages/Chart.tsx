@@ -50,6 +50,7 @@ const ORDER_COLORS: Record<string, { buy: string; sell: string }> = {
 
 const STRATEGY_LABELS: Record<string, string> = {
   simple: "Простая",
+  cashflow: "Cashflow",
   reverse: "Реверс",
   adaptive: "Адаптивная",
 };

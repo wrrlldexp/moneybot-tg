@@ -97,6 +97,8 @@ async def create_grid(
         levels_below=payload.levels_below,
         rebuild_timeout_sec=payload.rebuild_timeout_sec,
         adaptive_timer_sec=payload.adaptive_timer_sec,
+        cashflow_sublot_count=payload.cashflow_sublot_count,
+        cashflow_time_shift_sec=payload.cashflow_time_shift_sec,
         auto_convert_to=payload.auto_convert_to,
     )
     db.add(grid)
@@ -121,6 +123,7 @@ async def get_grid(
 _SETTINGS_SNAPSHOT_FIELDS = [
     "strategy", "lot_size", "lot_quote", "profit_step", "grid_step",
     "levels_above", "levels_below", "rebuild_timeout_sec", "adaptive_timer_sec",
+    "cashflow_sublot_count", "cashflow_time_shift_sec",
     "capitalization_enabled", "capitalization_percent",
     "capitalization_max_order_quote", "auto_convert_to",
 ]

@@ -61,6 +61,8 @@ def _params_from_grid(grid: Grid) -> GridParams:
         capitalization_enabled=grid.capitalization_enabled,
         capitalization_percent=grid.capitalization_percent,
         capitalization_max_order_quote=grid.capitalization_max_order_quote,
+        cashflow_sublot_count=grid.cashflow_sublot_count,
+        cashflow_time_shift_sec=grid.cashflow_time_shift_sec,
     )
 
 
@@ -89,17 +91,27 @@ async def _persist_state(db: AsyncSession, grid: Grid, state: GridState) -> None
         for order in grid.orders
         if order.exchange_order_id
     }
+    existing_pending_by_index = {
+        order.grid_index: order
+        for order in grid.orders
+        if not order.exchange_order_id and order.status == OrderStatus.PENDING
+    }
 
     # Собираем exchange_order_id из текущего state
     state_exchange_ids = {o.exchange_order_id for o in state.orders if o.exchange_order_id}
 
     # Помечаем ордера в БД, которых нет в state, как cancelled (после rebuild)
     for ex_id, model in existing_by_exchange_id.items():
-        if ex_id not in state_exchange_ids and model.status in (OrderStatus.PLACED, OrderStatus.WAIT):
+        if ex_id not in state_exchange_ids and model.status in (OrderStatus.PENDING, OrderStatus.PLACED, OrderStatus.WAIT):
             model.status = OrderStatus.CANCELLED
 
     for live_order in state.orders:
         model = existing_by_exchange_id.get(live_order.exchange_order_id)
+        # A scheduled sublot receives its exchange id only when it is released.
+        # Match it by its stable grid index to update the same DB row rather
+        # than creating a second placed row beside the old PENDING one.
+        if model is None:
+            model = existing_pending_by_index.get(live_order.grid_index)
         if model is None:
             model = GridOrder(
                 grid_id=grid.id,
@@ -116,6 +128,7 @@ async def _persist_state(db: AsyncSession, grid: Grid, state: GridState) -> None
                 profit=live_order.profit,
                 count_complete=live_order.count_complete,
                 filled_at=live_order.filled_at,
+                scheduled_at=live_order.scheduled_at,
             )
             db.add(model)
             grid.orders.append(model)
@@ -132,6 +145,7 @@ async def _persist_state(db: AsyncSession, grid: Grid, state: GridState) -> None
             model.profit = live_order.profit
             model.count_complete = live_order.count_complete
             model.filled_at = live_order.filled_at
+            model.scheduled_at = live_order.scheduled_at
             model.exchange_order_id = live_order.exchange_order_id
 
     await db.flush()
@@ -159,9 +173,10 @@ def _state_from_grid(grid: Grid) -> GridState:
             count_complete=order.count_complete,
             created_at=order.created_at,
             filled_at=order.filled_at,
+            scheduled_at=order.scheduled_at,
         )
         for order in grid.orders
-        if order.exchange_order_id and order.status in (OrderStatus.PLACED, OrderStatus.FILLED)
+        if order.status in (OrderStatus.PENDING, OrderStatus.PLACED, OrderStatus.FILLED)
     ]
     center_price = grid.grid_step * Decimal("10")
     if live_orders:
@@ -218,7 +233,7 @@ async def _ensure_runtime(db: AsyncSession, grid: Grid) -> tuple[GridEngine, Gri
         # Только Worker вызывает _ensure_runtime и только он имеет право строить
         # сетку/размещать ордера. API лишь меняет статус и отправляет команду.
         if grid.status == GridStatus.RUNNING and not any(
-            order.status == OrderStatus.PLACED for order in state.orders
+            order.status in (OrderStatus.PENDING, OrderStatus.PLACED) for order in state.orders
         ):
             ticker = await executor.get_ticker()
             center_price = ticker.mid if ticker.mid > 0 else grid.grid_step * Decimal("10")
