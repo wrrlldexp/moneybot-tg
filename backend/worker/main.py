@@ -90,12 +90,24 @@ async def main() -> None:
             except ValueError as exc:
                 # Ошибки математики/баланса не лечатся повтором каждого тика.
                 # Фиксируем сетку как ошибочную и освобождаем соединение с биржей.
+                # Перед этим снимаем известные активные заявки: иначе частично
+                # выпущенный cashflow оставит на бирже sublot вне своей математики.
+                state = registry.states.get(grid_id)
+                executor = registry.executors.pop(grid_id, None)
+                if executor is not None and state is not None:
+                    active_ids = [
+                        order.exchange_order_id for order in state.orders
+                        if order.status.value == "placed" and order.exchange_order_id
+                    ]
+                    await asyncio.gather(
+                        *(executor.cancel_order(order_id) for order_id in active_ids),
+                        return_exceptions=True,
+                    )
                 async with AsyncSessionLocal() as session:
                     grid = await session.get(Grid, grid_id)
                     if grid is not None:
                         grid.status = GridStatus.ERROR
                         await session.commit()
-                executor = registry.executors.pop(grid_id, None)
                 if executor is not None:
                     try:
                         await executor.close()
