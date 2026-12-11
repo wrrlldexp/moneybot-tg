@@ -22,7 +22,10 @@ export function PageTransition({ children }: PropsWithChildren) {
       <motion.div
         key={location.pathname}
         variants={pageVariants}
-        initial="initial"
+        // Safari can occasionally leave a composited route at its initial
+        // opacity after a restore from bfcache.  The page must always render
+        // immediately; only subsequent route changes are animated.
+        initial={false}
         animate="animate"
         exit="exit"
         transition={pageTransition}

@@ -1142,7 +1142,7 @@ function SortableSection({ id, children }: { id: string; children: ReactNode }) 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
 
   return (
-    <motion.div
+    <div
       ref={setNodeRef}
       style={{
         transform: CSS.Transform.toString(transform),
@@ -1150,11 +1150,6 @@ function SortableSection({ id, children }: { id: string; children: ReactNode }) 
         zIndex: isDragging ? 40 : undefined,
         opacity: isDragging ? 0.85 : 1,
       }}
-      layout
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10, scale: 0.98 }}
-      transition={{ type: "spring", damping: 25, stiffness: 300 }}
       className={`group relative ${isDragging ? "ring-2 ring-indigo-500/40 rounded-2xl" : ""}`}
     >
       <button
@@ -1166,7 +1161,7 @@ function SortableSection({ id, children }: { id: string; children: ReactNode }) 
         <GripVertical size={16} />
       </button>
       {children}
-    </motion.div>
+    </div>
   );
 }
 
@@ -1470,17 +1465,15 @@ export function DashboardPage() {
       {!selectedGridAnalytics && (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={visibleKeys} strategy={verticalListSortingStrategy}>
-            <AnimatePresence mode="popLayout">
-              {visibleKeys.map((key) => {
-                const content = sectionRenderers[key]();
-                if (!content) return null;
-                return (
-                  <SortableSection key={key} id={key}>
-                    {content}
-                  </SortableSection>
-                );
-              })}
-            </AnimatePresence>
+            {visibleKeys.map((key) => {
+              const content = sectionRenderers[key]();
+              if (!content) return null;
+              return (
+                <SortableSection key={key} id={key}>
+                  {content}
+                </SortableSection>
+              );
+            })}
           </SortableContext>
         </DndContext>
       )}
