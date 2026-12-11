@@ -55,3 +55,18 @@ async def test_cashflow_does_not_change_simple_initial_execution() -> None:
     assert len(state.orders) == 2
     assert all(order.status == OrderStatus.PLACED for order in state.orders)
     assert all(order.scheduled_at is None for order in state.orders)
+
+
+@pytest.mark.asyncio
+async def test_cashflow_allows_positive_step_when_explicit_fee_is_zero() -> None:
+    params = GridParams(
+        strategy=StrategyType.CASHFLOW,
+        lot_size=Decimal("0.12"), profit_step=Decimal("0.00001"), grid_step=Decimal("0.00001"),
+        levels_below=1, levels_above=1, fee=Decimal("0"),
+    )
+    executor = PaperExecutor(initial_base=Decimal("1"), initial_quote=Decimal("10000"), bid=Decimal("1"), ask=Decimal("1"))
+
+    state = await GridEngine(params, executor).build_initial_grid(Decimal("1"))
+
+    assert len(state.orders) == 2
+    assert all(order.status == OrderStatus.PENDING for order in state.orders)

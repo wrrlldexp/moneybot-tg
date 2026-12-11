@@ -52,6 +52,7 @@ export interface Grid {
   lot_size: string;
   lot_quote: string | null;
   profit_step: string;
+  fee_rate: string;
   grid_step: string;
   levels_above: number;
   levels_below: number;

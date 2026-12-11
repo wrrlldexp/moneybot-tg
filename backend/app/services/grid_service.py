@@ -53,6 +53,7 @@ def _params_from_grid(grid: Grid) -> GridParams:
         lot_size=grid.lot_size,
         lot_quote=grid.lot_quote,
         profit_step=grid.profit_step,
+        fee=grid.fee_rate,
         grid_step=grid.grid_step,
         levels_above=grid.levels_above,
         levels_below=grid.levels_below,

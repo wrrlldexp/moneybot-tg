@@ -92,6 +92,7 @@ async def create_grid(
         lot_size=payload.lot_size,
         lot_quote=payload.lot_quote,
         profit_step=payload.profit_step,
+        fee_rate=payload.fee_rate,
         grid_step=payload.grid_step,
         levels_above=payload.levels_above,
         levels_below=payload.levels_below,
@@ -121,7 +122,7 @@ async def get_grid(
 
 
 _SETTINGS_SNAPSHOT_FIELDS = [
-    "strategy", "lot_size", "lot_quote", "profit_step", "grid_step",
+    "strategy", "lot_size", "lot_quote", "profit_step", "fee_rate", "grid_step",
     "levels_above", "levels_below", "rebuild_timeout_sec", "adaptive_timer_sec",
     "cashflow_sublot_count", "cashflow_time_shift_sec",
     "capitalization_enabled", "capitalization_percent",

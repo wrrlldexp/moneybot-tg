@@ -74,6 +74,7 @@ class GridResponse(ORMModel):
     lot_size: Decimal
     lot_quote: Decimal | None = None
     profit_step: Decimal
+    fee_rate: Decimal
     grid_step: Decimal
     levels_above: int
     levels_below: int

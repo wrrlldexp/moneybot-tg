@@ -64,6 +64,9 @@ class Grid(Base, UUIDMixin, TimestampMixin):
         Numeric(20, 8), nullable=True, default=None
     )  # Лот в котировочной валюте (напр. 2.5 USDT) — пересчёт в base при каждом ордере
     profit_step: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
+    # Комиссия полного исполнения задаётся явно для каждой сетки. Это может
+    # быть 0 для пар/аккаунтов с нулевой maker-комиссией.
+    fee_rate: Mapped[Decimal] = mapped_column(Numeric(12, 10), nullable=False, default=Decimal("0.001"))
     grid_step: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
     levels_above: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     levels_below: Mapped[int] = mapped_column(Integer, nullable=False, default=5)

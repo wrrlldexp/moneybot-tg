@@ -30,6 +30,7 @@ class GridCreate(BaseModel):
             self.lot_size = Decimal("0.00000001")
         return self
     profit_step: Decimal = Field(gt=0, description="Шаг профита")
+    fee_rate: Decimal = Field(default=Decimal("0.001"), ge=0, le=Decimal("0.1"), description="Комиссия одной стороны сделки, например 0.001 = 0.1%")
     grid_step: Decimal = Field(gt=0, description="Шаг сетки")
     levels_above: int = Field(ge=0, le=100, description="Уровней выше центра")
     levels_below: int = Field(ge=0, le=100, description="Уровней ниже центра")
@@ -51,6 +52,7 @@ class GridUpdate(BaseModel):
     lot_size: Decimal | None = None
     lot_quote: Decimal | None = None
     profit_step: Decimal | None = None
+    fee_rate: Decimal | None = Field(default=None, ge=0, le=Decimal("0.1"))
     grid_step: Decimal | None = None
     levels_above: int | None = None
     levels_below: int | None = None

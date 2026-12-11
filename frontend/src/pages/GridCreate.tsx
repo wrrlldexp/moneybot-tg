@@ -32,6 +32,7 @@ export function GridCreatePage() {
     lot_size: "0.1",
     lot_quote: "",
     profit_step: "50",
+    fee_rate: "0.001",
     grid_step: "100",
     levels_above: "3",
     levels_below: "3",
@@ -65,6 +66,7 @@ export function GridCreatePage() {
         cashflow_time_shift_sec: Number(form.cashflow_time_shift_sec) || 0,
         auto_convert_to: form.auto_convert_to || null,
         capitalization_percent: Number(form.capitalization_percent),
+        fee_rate: Number(form.fee_rate),
         capitalization_max_order_quote: form.capitalization_max_order_quote || null,
       });
       navigate(`/grids/${grid.id}`);
@@ -135,6 +137,10 @@ export function GridCreatePage() {
         <div>
           <Input value={form.profit_step} onChange={(event) => setForm({ ...form, profit_step: event.target.value })} placeholder="Profit step" />
           <div className="mt-1 text-[10px] text-white/30">Разница между buy и sell ценой = ваша прибыль с каждой сделки</div>
+        </div>
+        <div>
+          <Input value={form.fee_rate} onChange={(event) => setForm({ ...form, fee_rate: event.target.value })} placeholder="Комиссия, например 0.001" />
+          <div className="mt-1 text-[10px] text-white/30">Комиссия одной стороны: 0.001 = 0.1%, 0 = без комиссии</div>
         </div>
         <div>
           <Input value={form.grid_step} onChange={(event) => setForm({ ...form, grid_step: event.target.value })} placeholder="Grid step" />
