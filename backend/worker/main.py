@@ -8,14 +8,14 @@ import uuid
 from collections.abc import Awaitable
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import bot_logger
 from app.core.logging import configure_logging, get_logger
 from app.core.redis_client import consume_local_channel, get_redis_client
 from app.db import AsyncSessionLocal
-from app.models import Grid, GridStatus
+from app.models import Grid, GridOrder, GridStatus, OrderStatus
 from app.services.grid_service import stop_grid, tick_grid, registry
 
 configure_logging()
@@ -94,19 +94,34 @@ async def main() -> None:
                 # выпущенный cashflow оставит на бирже sublot вне своей математики.
                 state = registry.states.get(grid_id)
                 executor = registry.executors.pop(grid_id, None)
+                cancelled_ids: list[str] = []
                 if executor is not None and state is not None:
                     active_ids = [
                         order.exchange_order_id for order in state.orders
                         if order.status.value == "placed" and order.exchange_order_id
                     ]
-                    await asyncio.gather(
+                    results = await asyncio.gather(
                         *(executor.cancel_order(order_id) for order_id in active_ids),
                         return_exceptions=True,
                     )
+                    cancelled_ids = [
+                        order_id for order_id, result in zip(active_ids, results, strict=True)
+                        if result is True
+                    ]
                 async with AsyncSessionLocal() as session:
                     grid = await session.get(Grid, grid_id)
                     if grid is not None:
                         grid.status = GridStatus.ERROR
+                        if cancelled_ids:
+                            await session.execute(
+                                update(GridOrder)
+                                .where(
+                                    GridOrder.grid_id == grid_id,
+                                    GridOrder.exchange_order_id.in_(cancelled_ids),
+                                    GridOrder.status == OrderStatus.PLACED,
+                                )
+                                .values(status=OrderStatus.CANCELLED)
+                            )
                         await session.commit()
                 if executor is not None:
                     try:

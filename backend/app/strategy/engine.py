@@ -573,7 +573,7 @@ class GridEngine:
                 )
                 if cooldown_ready:
                     state = await self.shift_grid(state, ticker.mid, now)
-            else:
+            elif not self._is_cashflow:
                 # Простые стратегии: полная перестройка
                 state = await self.rebuild_grid(state, ticker.mid)
 

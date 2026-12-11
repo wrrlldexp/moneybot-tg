@@ -9,6 +9,7 @@ def test_registered_exclusive_strategies() -> None:
     assert {item.value for item in StrategyType} == {"simple", "cashflow", "adaptive", "reverse"}
     assert get_strategy(StrategyType.SIMPLE).boundary_action == "rebuild"
     assert get_strategy(StrategyType.ADAPTIVE).boundary_action == "shift"
+    assert get_strategy(StrategyType.CASHFLOW).boundary_action == "hold"
     assert get_strategy(StrategyType.REVERSE).accumulation_currency == "base"
 
 
