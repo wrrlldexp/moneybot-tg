@@ -122,12 +122,12 @@ class GridEngine:
             buy = center_price - self.params.grid_step * Decimal(level)
             if buy <= 0:
                 continue
-            amount = self._calc_lot(buy)
+            amount = self._cashflow_parent_amount(buy)
             required_quote += _trunc8(amount * buy)
             planned.append((OrderSide.BUY, buy, buy + self.params.profit_step, amount))
         for level in range(1, self.params.levels_above + 1):
             sell = center_price + self.params.grid_step * Decimal(level)
-            amount = self._calc_lot(sell)
+            amount = self._cashflow_parent_amount(sell)
             required_base += amount
             planned.append((OrderSide.SELL, sell - self.params.profit_step, sell, amount))
 
@@ -142,15 +142,7 @@ class GridEngine:
         orders: list[LiveOrder] = []
         index = 0
         for side, buy, sell, total_amount in planned:
-            # Last part receives the remainder, so sublots exactly add up to
-            # the parent lot despite decimal truncation.
-            part = _trunc8(total_amount / Decimal(count))
-            allocated = Decimal("0")
-            for sublot_index in range(count):
-                amount = total_amount - allocated if sublot_index == count - 1 else part
-                allocated += amount
-                if amount <= 0:
-                    raise ValueError("Размер sublot после деления стал нулевым")
+            for sublot_index, amount in enumerate(self._split_cashflow_parent(total_amount)):
                 orders.append(LiveOrder(
                     id=uuid.uuid4(), side=side, price=buy, price_sell=sell,
                     amount=amount, status=OrderStatus.PENDING, exchange_order_id="",
@@ -328,18 +320,12 @@ class GridEngine:
         """
         reference = state.cashflow_reference_price or state.center_price
         central_side = OrderSide.SELL if filled_order.side == OrderSide.BUY else OrderSide.BUY
-        total_amount = self._calc_lot(reference)
-        count = self.params.cashflow_sublot_count
-        part = _trunc8(total_amount / Decimal(count))
-        allocated = Decimal("0")
+        total_amount = self._cashflow_parent_amount(reference)
+        parts = self._split_cashflow_parent(total_amount)
         first_index = max((order.grid_index for order in state.orders), default=-1) + 1
         base_time = filled_order.filled_at or datetime.now(UTC)
 
-        for sublot_index in range(count):
-            amount = total_amount - allocated if sublot_index == count - 1 else part
-            allocated += amount
-            if amount <= 0:
-                raise ValueError("Размер central cashflow sublot после деления стал нулевым")
+        for sublot_index, amount in enumerate(parts):
             if central_side == OrderSide.BUY:
                 price_buy = reference
                 price_sell = reference + self.params.profit_step
@@ -362,6 +348,34 @@ class GridEngine:
                 ),
             ))
         state.cashflow_central_lot_placed = True
+
+    def _cashflow_parent_amount(self, price: Decimal) -> Decimal:
+        """Calculate the parent lot in the quantity precision of the venue."""
+        amount = self.executor.normalize_amount(self._calc_lot(price))
+        if amount <= 0:
+            raise ValueError("Размер cashflow lot после округления биржей стал нулевым")
+        return amount
+
+    def _split_cashflow_parent(self, total_amount: Decimal) -> list[Decimal]:
+        """Split a normalized parent lot without silently losing its remainder.
+
+        The exchange accepts only multiples of its quantity step.  Normalizing
+        *after* a naive division can make every sublot smaller (24 -> four
+        5s), silently changing a parent lot into 20.  Normalize the parent
+        first, then put the valid remainder into the last independent branch.
+        """
+        count = self.params.cashflow_sublot_count
+        part = self.executor.normalize_amount(total_amount / Decimal(count))
+        if part <= 0:
+            raise ValueError("Размер cashflow sublot после округления биржей стал нулевым")
+        parts = [part] * (count - 1)
+        remainder = self.executor.normalize_amount(total_amount - sum(parts, start=Decimal("0")))
+        if remainder <= 0:
+            raise ValueError("Остаток cashflow parent lot после округления стал нулевым")
+        parts.append(remainder)
+        if sum(parts, start=Decimal("0")) != total_amount:
+            raise ValueError("Невозможно разложить cashflow parent lot по шагу количества биржи")
+        return parts
 
     async def _handle_buy_filled(
         self,

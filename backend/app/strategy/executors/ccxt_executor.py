@@ -251,6 +251,10 @@ class CcxtExecutor(BaseExecutor):
             quote=Decimal(str(free.get(quote, 0))),
         )
 
+    def normalize_amount(self, amount: Decimal) -> Decimal:
+        """Truncate an amount to the market LOT_SIZE without placing it."""
+        return Decimal(str(self.exchange.amount_to_precision(self.symbol, float(amount))))
+
     @retry_with_backoff()
     async def place_order(self, side: OrderSide, price: Decimal, amount: Decimal) -> OrderResult:
         # Use the exchange precision *before* validating or submitting.  A
@@ -258,7 +262,7 @@ class CcxtExecutor(BaseExecutor):
         # rounding, which Binance correctly rejects as NOTIONAL.
         market = self.exchange.market(self.symbol)
         actual_price = Decimal(str(self.exchange.price_to_precision(self.symbol, float(price))))
-        actual_amount = Decimal(str(self.exchange.amount_to_precision(self.symbol, float(amount))))
+        actual_amount = self.normalize_amount(amount)
         min_cost = market.get("limits", {}).get("cost", {}).get("min")
         if actual_price <= 0 or actual_amount <= 0:
             return OrderResult(exchange_order_id="", success=False, error="invalid_precision")

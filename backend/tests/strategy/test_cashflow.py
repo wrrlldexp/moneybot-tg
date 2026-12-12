@@ -10,6 +10,36 @@ from app.strategy.paper_executor import PaperExecutor
 from app.strategy.types import GridParams, GridState, LiveOrder
 
 
+class WholeUnitPaperExecutor(PaperExecutor):
+    """Models a market whose base-asset quantity step is one whole unit."""
+
+    def normalize_amount(self, amount: Decimal) -> Decimal:
+        return amount.to_integral_value(rounding="ROUND_DOWN")
+
+
+@pytest.mark.asyncio
+async def test_cashflow_keeps_parent_total_after_exchange_quantity_rounding() -> None:
+    params = GridParams(
+        strategy=StrategyType.CASHFLOW,
+        lot_size=Decimal("23.99"),
+        profit_step=Decimal("0.01"), grid_step=Decimal("0.01"),
+        levels_below=1, levels_above=1, cashflow_sublot_count=4,
+    )
+    executor = WholeUnitPaperExecutor(
+        initial_base=Decimal("100"), initial_quote=Decimal("1000"),
+        bid=Decimal("1"), ask=Decimal("1"),
+    )
+
+    state = await GridEngine(params, executor).build_initial_grid(Decimal("1"))
+
+    # 24 / 4 is exact here. More importantly, the test guards against the
+    # former 23.99 -> four 5s loss on markets with a whole-unit LOT_SIZE.
+    assert [order.amount for order in state.orders if order.side == OrderSide.BUY] == [
+        Decimal("5"), Decimal("5"), Decimal("5"), Decimal("8"),
+    ]
+    assert sum(order.amount for order in state.orders if order.side == OrderSide.BUY) == Decimal("23")
+
+
 @pytest.mark.asyncio
 async def test_cashflow_splits_simple_levels_into_durable_sublots() -> None:
     params = GridParams(

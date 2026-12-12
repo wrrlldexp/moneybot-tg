@@ -10,6 +10,15 @@ from app.strategy.types import Balance, OrderResult, Ticker
 
 
 class BaseExecutor(ABC):
+    def normalize_amount(self, amount: Decimal) -> Decimal:
+        """Return an amount accepted by the connected market.
+
+        Paper/test executors have no quantity step, so their exact Decimal
+        value is already valid.  Live executors override this using the
+        exchange market metadata before a parent Cashflow lot is split.
+        """
+        return amount
+
     @abstractmethod
     async def get_ticker(self) -> Ticker: ...
 
