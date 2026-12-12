@@ -19,6 +19,10 @@ class BaseExecutor(ABC):
         """
         return amount
 
+    def normalize_amount_up(self, amount: Decimal) -> Decimal:
+        """Return the smallest valid market amount not below ``amount``."""
+        return amount
+
     @abstractmethod
     async def get_ticker(self) -> Ticker: ...
 

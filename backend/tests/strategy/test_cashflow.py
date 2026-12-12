@@ -16,6 +16,9 @@ class WholeUnitPaperExecutor(PaperExecutor):
     def normalize_amount(self, amount: Decimal) -> Decimal:
         return amount.to_integral_value(rounding="ROUND_DOWN")
 
+    def normalize_amount_up(self, amount: Decimal) -> Decimal:
+        return amount.to_integral_value(rounding="ROUND_UP")
+
 
 @pytest.mark.asyncio
 async def test_cashflow_keeps_parent_total_after_exchange_quantity_rounding() -> None:
@@ -34,10 +37,8 @@ async def test_cashflow_keeps_parent_total_after_exchange_quantity_rounding() ->
 
     # 24 / 4 is exact here. More importantly, the test guards against the
     # former 23.99 -> four 5s loss on markets with a whole-unit LOT_SIZE.
-    assert [order.amount for order in state.orders if order.side == OrderSide.BUY] == [
-        Decimal("5"), Decimal("5"), Decimal("5"), Decimal("8"),
-    ]
-    assert sum(order.amount for order in state.orders if order.side == OrderSide.BUY) == Decimal("23")
+    assert [order.amount for order in state.orders if order.side == OrderSide.BUY] == [Decimal("6")] * 4
+    assert sum(order.amount for order in state.orders if order.side == OrderSide.BUY) == Decimal("24")
 
 
 @pytest.mark.asyncio

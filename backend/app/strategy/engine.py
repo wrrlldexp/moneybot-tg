@@ -350,8 +350,8 @@ class GridEngine:
         state.cashflow_central_lot_placed = True
 
     def _cashflow_parent_amount(self, price: Decimal) -> Decimal:
-        """Calculate the parent lot in the quantity precision of the venue."""
-        amount = self.executor.normalize_amount(self._calc_lot(price))
+        """Return the actual parent amount after equal valid sublot sizing."""
+        amount = sum(self._split_cashflow_parent(self._calc_lot(price)), start=Decimal("0"))
         if amount <= 0:
             raise ValueError("Размер cashflow lot после округления биржей стал нулевым")
         return amount
@@ -365,17 +365,14 @@ class GridEngine:
         first, then put the valid remainder into the last independent branch.
         """
         count = self.params.cashflow_sublot_count
-        part = self.executor.normalize_amount(total_amount / Decimal(count))
+        # Cashflow branches are fixed and independent: a parent must never
+        # degrade into 5/5/5/8 merely because the venue truncates quantity.
+        # Round each branch upward to the nearest valid quantity step, then
+        # reserve the resulting real parent amount before anything is placed.
+        part = self.executor.normalize_amount_up(total_amount / Decimal(count))
         if part <= 0:
             raise ValueError("Размер cashflow sublot после округления биржей стал нулевым")
-        parts = [part] * (count - 1)
-        remainder = self.executor.normalize_amount(total_amount - sum(parts, start=Decimal("0")))
-        if remainder <= 0:
-            raise ValueError("Остаток cashflow parent lot после округления стал нулевым")
-        parts.append(remainder)
-        if sum(parts, start=Decimal("0")) != total_amount:
-            raise ValueError("Невозможно разложить cashflow parent lot по шагу количества биржи")
-        return parts
+        return [part] * count
 
     async def _handle_buy_filled(
         self,

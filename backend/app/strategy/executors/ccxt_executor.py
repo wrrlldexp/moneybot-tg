@@ -255,6 +255,17 @@ class CcxtExecutor(BaseExecutor):
         """Truncate an amount to the market LOT_SIZE without placing it."""
         return Decimal(str(self.exchange.amount_to_precision(self.symbol, float(amount))))
 
+    def normalize_amount_up(self, amount: Decimal) -> Decimal:
+        floor = self.normalize_amount(amount)
+        if floor >= amount:
+            return floor
+        market = self.exchange.market(self.symbol)
+        precision = market.get("precision", {}).get("amount")
+        if precision is None:
+            raise ValueError("Биржа не вернула шаг количества для рынка")
+        step = Decimal(str(precision)) if self.exchange.precisionMode == ccxt.TICK_SIZE else Decimal("1").scaleb(-int(precision))
+        return floor + step
+
     @retry_with_backoff()
     async def place_order(self, side: OrderSide, price: Decimal, amount: Decimal) -> OrderResult:
         # Use the exchange precision *before* validating or submitting.  A
