@@ -281,8 +281,8 @@ export function DashboardV2Page() {
 
         <section>
           <div className="mb-3 flex items-end justify-between"><div><div className="text-xs uppercase tracking-[0.18em] text-white/35">Торговые движки</div><h2 className="mt-1 text-xl font-semibold">Стратегии</h2></div><span className="text-xs text-white/30">Каждая работает независимо</span></div>
-          <div className="grid gap-3 md:grid-cols-3">
-            {["simple", "adaptive", "reverse"].map((name) => {
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {["simple", "cashflow", "adaptive", "reverse"].map((name) => {
               const item = dashboard.strategies.find((strategy) => strategy.strategy === name);
               return <StrategyCard key={name} strategy={name} grids={item?.grids_count ?? 0} active={item?.active_count ?? 0} pnl={item?.total_pnl ?? 0} trades={item?.total_trades ?? 0} />;
             })}
