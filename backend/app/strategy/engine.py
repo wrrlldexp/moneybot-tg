@@ -131,13 +131,9 @@ class GridEngine:
             required_base += amount
             planned.append((OrderSide.SELL, sell - self.params.profit_step, sell, amount))
 
-        # The central parent lot is mandatory by the Cashflow specification.
-        # Its direction is determined by the first fill, so reserve both
-        # possible currencies before the grid can start.  This prevents a
-        # mathematically valid grid from failing later at the central gap.
-        central_amount = self._cashflow_parent_amount(center_price)
-        required_base += central_amount
-        required_quote += _trunc8(central_amount * center_price)
+        # The central lot is created only after the first fill.  Startup
+        # validates the configured base grid; the later central branch is
+        # still protected by the exchange and Cashflow release checks.
 
         if not planned:
             raise ValueError("У cashflow-сетки нет допустимых уровней")
