@@ -1,5 +1,5 @@
-import { Activity, ArrowLeftRight, BarChart3, CandlestickChart, ChevronRight, ClipboardList, Home, LogOut, ScrollText, Shield, UserCircle, Users } from "lucide-react";
-import type { PropsWithChildren } from "react";
+import { Activity, ArrowLeftRight, BarChart3, CandlestickChart, ChevronRight, ClipboardList, Home, LogOut, Menu, ScrollText, Shield, UserCircle, Users, X } from "lucide-react";
+import { useState, type PropsWithChildren } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import { logout } from "../api/auth";
@@ -27,6 +27,7 @@ export function Layout({ children }: PropsWithChildren) {
   const isGuest = useAuthStore((state) => state.isGuest);
   const profileName = useAuthStore((state) => state.profileName);
   const clear = useAuthStore((state) => state.logout);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const onLogout = async () => {
     if (tokens?.access_token && tokens?.refresh_token) await logout(tokens.access_token, tokens.refresh_token).catch(() => undefined);
@@ -68,13 +69,25 @@ export function Layout({ children }: PropsWithChildren) {
       </div>
       <nav className="fixed inset-x-2 bottom-2 z-50 rounded-2xl border border-white/[0.08] bg-[#0c141e]/95 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl md:hidden" aria-label="Мобильная навигация">
         <div className="no-scrollbar flex overflow-x-auto">
-          {visibleItems.slice(0, isGuest ? 1 : 6).map((item) => (
+          {visibleItems.slice(0, isGuest ? 1 : 4).map((item) => (
             <NavLink key={item.to} to={item.to} className={({ isActive }) => `flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[9px] font-medium transition ${isActive ? "bg-blue-500 text-white" : "text-white/35"}`}>
               <item.icon size={17} /><span>{item.label}</span>
             </NavLink>
           ))}
+          {!isGuest && <button onClick={() => setMobileMenuOpen(true)} className="flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[9px] font-medium text-white/35" aria-label="Открыть все разделы"><Menu size={17} /><span>Ещё</span></button>}
         </div>
       </nav>
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-[60] bg-black/65 p-3 backdrop-blur-sm md:hidden" role="dialog" aria-modal="true" aria-label="Все разделы">
+          <div className="absolute inset-x-3 bottom-3 rounded-3xl border border-white/10 bg-[#101a26] p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between"><div><div className="text-sm font-semibold">Все разделы</div><div className="text-xs text-white/35">MoneyBot</div></div><button onClick={() => setMobileMenuOpen(false)} className="rounded-xl p-2 text-white/55 hover:bg-white/[0.06]" aria-label="Закрыть"><X size={19} /></button></div>
+            <div className="grid grid-cols-3 gap-2">
+              {visibleItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-2xl p-2 text-center text-[11px] font-medium ${isActive ? "bg-blue-500 text-white" : "bg-white/[0.04] text-white/60"}`}><item.icon size={19} /><span>{item.label}</span></NavLink>)}
+            </div>
+            <button onClick={onLogout} className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-400/10 px-4 py-3 text-sm font-medium text-rose-300"><LogOut size={16} />Выйти</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

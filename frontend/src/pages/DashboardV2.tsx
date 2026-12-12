@@ -143,7 +143,18 @@ function StatusPill({ position }: { position: PositionSummary }) {
 function GridsTable({ rows }: { rows: PositionSummary[] }) {
   if (!rows.length) return <div className="py-14 text-center text-sm text-white/35">Сетки ещё не созданы</div>;
   return (
-    <div className="overflow-x-auto">
+    <>
+    <div className="space-y-3 p-3 md:hidden">
+      {rows.map((row) => {
+        const meta = strategyMeta[row.strategy] || strategyMeta.simple;
+        return <Link key={row.grid_id} to={`/grids/${row.grid_id}`} className="block rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 active:bg-white/[0.07]">
+          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="truncate font-medium">{row.grid_name}</div><div className="mt-1 text-xs text-white/35">{row.symbol} · {row.mode.toUpperCase()}</div></div><StatusPill position={row} /></div>
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3 text-center"><div><div className="text-[10px] uppercase tracking-wider text-white/30">Стратегия</div><div className="mt-1 inline-flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full" style={{ background: meta.color }} />{meta.label}</div></div><div><div className="text-[10px] uppercase tracking-wider text-white/30">Уровни</div><div className="mt-1 text-sm text-white/75">{row.current_levels}</div></div><div><div className="text-[10px] uppercase tracking-wider text-white/30">PnL</div><div className={`mt-1 text-sm font-semibold ${row.realized_pnl >= 0 ? "text-emerald-300" : "text-rose-300"}`}>{money(row.realized_pnl)}</div></div></div>
+          <div className="mt-3 text-xs text-white/35">Исполнений: {row.filled_orders} <span className="mx-1">·</span> Открыть детали →</div>
+        </Link>;
+      })}
+    </div>
+    <div className="hidden overflow-x-auto md:block">
       <table className="w-full min-w-[760px] text-left">
         <thead className="text-[10px] uppercase tracking-[0.14em] text-white/30">
           <tr className="border-b border-white/[0.06]">
@@ -169,6 +180,7 @@ function GridsTable({ rows }: { rows: PositionSummary[] }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
