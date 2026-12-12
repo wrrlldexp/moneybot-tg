@@ -65,12 +65,8 @@ async def test_cashflow_splits_simple_levels_into_durable_sublots() -> None:
     assert sum(order.amount for order in state.orders if order.side.value == "sell") == Decimal("0.12")
 
     first_due = min(order.scheduled_at for order in state.orders if order.scheduled_at is not None)
+    assert all(order.scheduled_at == first_due for order in state.orders)
     await engine.tick(state, first_due)
-    assert len(await executor.get_open_orders() or []) == 1
-    assert sum(order.status == OrderStatus.PLACED for order in state.orders) == 1
-
-    last_due = max(order.scheduled_at for order in state.orders if order.scheduled_at is not None)
-    await engine.tick(state, last_due)
     assert len(await executor.get_open_orders() or []) == 6
     assert all(order.status == OrderStatus.PLACED for order in state.orders)
 

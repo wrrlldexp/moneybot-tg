@@ -131,6 +131,14 @@ class GridEngine:
             required_base += amount
             planned.append((OrderSide.SELL, sell - self.params.profit_step, sell, amount))
 
+        # The central parent lot is mandatory by the Cashflow specification.
+        # Its direction is determined by the first fill, so reserve both
+        # possible currencies before the grid can start.  This prevents a
+        # mathematically valid grid from failing later at the central gap.
+        central_amount = self._cashflow_parent_amount(center_price)
+        required_base += central_amount
+        required_quote += _trunc8(central_amount * center_price)
+
         if not planned:
             raise ValueError("У cashflow-сетки нет допустимых уровней")
         if required_quote > balance.quote:
@@ -147,10 +155,10 @@ class GridEngine:
                     id=uuid.uuid4(), side=side, price=buy, price_sell=sell,
                     amount=amount, status=OrderStatus.PENDING, exchange_order_id="",
                     grid_index=index,
-                    # These are independent start deadlines, not a runtime
-                    # queue.  Each initial position gets its own time slot;
-                    # later flips use only that branch's personal timer.
-                    scheduled_at=now + timedelta(seconds=self.params.cashflow_time_shift_sec * index),
+                    # Initial Cashflow sublots are placed in parallel within
+                    # their parent lot. time_shift starts only after an
+                    # individual sublot has actually filled.
+                    scheduled_at=now,
                 ))
                 index += 1
         return GridState(
