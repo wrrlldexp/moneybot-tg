@@ -86,6 +86,8 @@ async def _persist_state(db: AsyncSession, grid: Grid, state: GridState) -> None
     grid.prepay_base_tail = state.prepay_base_tail
     grid.prepay_quote_tail = state.prepay_quote_tail
     grid.last_adaptive_at = state.last_adaptive_at
+    grid.cashflow_reference_price = state.cashflow_reference_price
+    grid.cashflow_central_lot_placed = state.cashflow_central_lot_placed
 
     existing_by_exchange_id = {
         order.exchange_order_id: order
@@ -179,7 +181,7 @@ def _state_from_grid(grid: Grid) -> GridState:
         for order in grid.orders
         if order.status in (OrderStatus.PENDING, OrderStatus.PLACED, OrderStatus.FILLED)
     ]
-    center_price = grid.grid_step * Decimal("10")
+    center_price = grid.cashflow_reference_price or grid.grid_step * Decimal("10")
     if live_orders:
         total = sum((order.price for order in live_orders), start=Decimal("0"))
         center_price = total / Decimal(len(live_orders))
@@ -195,6 +197,8 @@ def _state_from_grid(grid: Grid) -> GridState:
         prepay_base_tail=grid.prepay_base_tail,
         prepay_quote_tail=grid.prepay_quote_tail,
         last_adaptive_at=grid.last_adaptive_at,
+        cashflow_reference_price=grid.cashflow_reference_price,
+        cashflow_central_lot_placed=grid.cashflow_central_lot_placed,
     )
 
 

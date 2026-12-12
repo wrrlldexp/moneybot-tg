@@ -35,8 +35,8 @@ async def test_cashflow_splits_simple_levels_into_durable_sublots() -> None:
 
     first_due = min(order.scheduled_at for order in state.orders if order.scheduled_at is not None)
     await engine.tick(state, first_due)
-    assert len(await executor.get_open_orders() or []) == 2
-    assert sum(order.status == OrderStatus.PLACED for order in state.orders) == 2
+    assert len(await executor.get_open_orders() or []) == 1
+    assert sum(order.status == OrderStatus.PLACED for order in state.orders) == 1
 
     last_due = max(order.scheduled_at for order in state.orders if order.scheduled_at is not None)
     await engine.tick(state, last_due)
@@ -91,7 +91,10 @@ async def test_cashflow_does_not_rebuild_complete_grid_at_boundary() -> None:
     result = await engine.tick(state, now)
 
     assert result is state
-    assert len(state.orders) == 3  # one fill plus its mirror order
+    # One first fill creates its delayed mirror and the required central lot;
+    # no full boundary rebuild replaces the existing Cashflow branches.
+    assert len(state.orders) == 4
+    assert state.cashflow_central_lot_placed is True
 
 
 @pytest.mark.asyncio
@@ -116,7 +119,10 @@ async def test_cashflow_reissues_each_sublot_after_its_own_timer_at_same_amount(
         status=OrderStatus.PLACED, exchange_order_id="cashflow-branch-1",
         grid_index=7, filled_at=filled_at,
     )
-    state = GridState(center_price=Decimal("1"), orders=[filled_sell])
+    state = GridState(
+        center_price=Decimal("1"), orders=[filled_sell],
+        cashflow_reference_price=Decimal("1"), cashflow_central_lot_placed=True,
+    )
 
     await engine.on_order_filled(state, filled_sell)
 
@@ -136,3 +142,39 @@ async def test_cashflow_reissues_each_sublot_after_its_own_timer_at_same_amount(
     assert len(open_orders) == 1
     assert open_orders[0]["side"] == "buy"
     assert Decimal(open_orders[0]["amount"]) == Decimal("5")
+
+
+@pytest.mark.asyncio
+async def test_cashflow_places_central_parent_lot_after_first_fill() -> None:
+    params = GridParams(
+        strategy=StrategyType.CASHFLOW,
+        lot_size=Decimal("1"), lot_quote=Decimal("15"),
+        profit_step=Decimal("0.01"), grid_step=Decimal("0.02"),
+        levels_below=1, levels_above=1, fee=Decimal("0"),
+        cashflow_sublot_count=3, cashflow_time_shift_sec=20,
+    )
+    engine = GridEngine(params, PaperExecutor(initial_base=Decimal("100"), initial_quote=Decimal("100"), fee=Decimal("0")))
+    filled_at = datetime.now(UTC)
+    first_lower_buy = LiveOrder(
+        id=uuid.uuid4(), side=OrderSide.BUY,
+        price=Decimal("0.98"), price_sell=Decimal("0.99"), amount=Decimal("5"),
+        status=OrderStatus.PLACED, exchange_order_id="base-branch-1",
+        grid_index=0, filled_at=filled_at,
+    )
+    state = GridState(
+        center_price=Decimal("1"), orders=[first_lower_buy],
+        cashflow_reference_price=Decimal("1"),
+    )
+
+    await engine.on_order_filled(state, first_lower_buy)
+
+    central = [order for order in state.orders if order.grid_index in {1, 2, 3}]
+    assert state.cashflow_central_lot_placed is True
+    assert len(central) == 3
+    assert all(order.side == OrderSide.SELL for order in central)
+    assert all(order.amount == Decimal("5") for order in central)
+    assert [order.scheduled_at for order in central] == [
+        filled_at + timedelta(seconds=20),
+        filled_at + timedelta(seconds=40),
+        filled_at + timedelta(seconds=60),
+    ]

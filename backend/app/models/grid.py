@@ -74,6 +74,14 @@ class Grid(Base, UUIDMixin, TimestampMixin):
     # Cashflow: один lot делится на N независимых sublot.
     cashflow_sublot_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     cashflow_time_shift_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Durable Cashflow state.  It must survive a worker restart: the central
+    # lot is emitted once after the first base-grid fill at the reference price.
+    cashflow_reference_price: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 8), nullable=True, default=None
+    )
+    cashflow_central_lot_placed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
 
     # Адаптивность — rebuild (для простых стратегий)
     rebuild_timeout_sec: Mapped[int] = mapped_column(

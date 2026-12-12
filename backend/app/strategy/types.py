@@ -101,3 +101,7 @@ class GridState:
     prepay_base_tail: Decimal = Decimal("0")
     prepay_quote_tail: Decimal = Decimal("0")
     last_adaptive_at: datetime | None = None
+    # Cashflow keeps the startup reference and central-lot state separately
+    # from transient exchange orders so a restart cannot place it twice.
+    cashflow_reference_price: Decimal | None = None
+    cashflow_central_lot_placed: bool = False

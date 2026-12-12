@@ -80,6 +80,8 @@ class GridResponse(ORMModel):
     levels_below: int
     cashflow_sublot_count: int
     cashflow_time_shift_sec: int
+    cashflow_reference_price: Decimal | None = None
+    cashflow_central_lot_placed: bool = False
     rebuild_timeout_sec: int
     last_boundary_hit_at: datetime | None
     # Адаптивные параметры
