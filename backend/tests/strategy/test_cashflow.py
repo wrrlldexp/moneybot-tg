@@ -1,12 +1,13 @@
 from decimal import Decimal
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+import uuid
 
 import pytest
 
-from app.models.enums import OrderStatus, StrategyType
+from app.models.enums import OrderSide, OrderStatus, StrategyType
 from app.strategy.engine import GridEngine
 from app.strategy.paper_executor import PaperExecutor
-from app.strategy.types import GridParams
+from app.strategy.types import GridParams, GridState, LiveOrder
 
 
 @pytest.mark.asyncio
@@ -91,3 +92,47 @@ async def test_cashflow_does_not_rebuild_complete_grid_at_boundary() -> None:
 
     assert result is state
     assert len(state.orders) == 3  # one fill plus its mirror order
+
+
+@pytest.mark.asyncio
+async def test_cashflow_reissues_each_sublot_after_its_own_timer_at_same_amount() -> None:
+    params = GridParams(
+        strategy=StrategyType.CASHFLOW,
+        lot_size=Decimal("1"), lot_quote=Decimal("15"),
+        profit_step=Decimal("0.01"), grid_step=Decimal("0.02"),
+        levels_below=1, levels_above=1, fee=Decimal("0"),
+        cashflow_sublot_count=3, cashflow_time_shift_sec=20,
+    )
+    executor = PaperExecutor(
+        initial_base=Decimal("100"), initial_quote=Decimal("100"),
+        bid=Decimal("2"), ask=Decimal("2"), fee=Decimal("0"),
+    )
+    engine = GridEngine(params, executor)
+    filled_at = datetime.now(UTC)
+    # This is one branch of the 15 USDT parent lot: 15 / 3 = 5 USDC.
+    filled_sell = LiveOrder(
+        id=uuid.uuid4(), side=OrderSide.SELL,
+        price=Decimal("1"), price_sell=Decimal("1.01"), amount=Decimal("5"),
+        status=OrderStatus.PLACED, exchange_order_id="cashflow-branch-1",
+        grid_index=7, filled_at=filled_at,
+    )
+    state = GridState(center_price=Decimal("1"), orders=[filled_sell])
+
+    await engine.on_order_filled(state, filled_sell)
+
+    pending = [order for order in state.orders if order.status == OrderStatus.PENDING]
+    assert len(pending) == 1
+    assert pending[0].side == OrderSide.BUY
+    assert pending[0].amount == Decimal("5")
+    assert pending[0].grid_index == 7
+    assert pending[0].scheduled_at == filled_at + timedelta(seconds=20)
+
+    await engine.tick(state, filled_at + timedelta(seconds=19))
+    assert await executor.get_open_orders() == []
+
+    await engine.tick(state, filled_at + timedelta(seconds=20))
+    open_orders = await executor.get_open_orders()
+    assert open_orders is not None
+    assert len(open_orders) == 1
+    assert open_orders[0]["side"] == "buy"
+    assert Decimal(open_orders[0]["amount"]) == Decimal("5")

@@ -317,7 +317,7 @@ class GridEngine:
         """Купили → ставим ордер на продажу (или перекупку для адаптивных)."""
         # Любая стратегия обязана закрывать весь фактически купленный объём.
         # lot_quote применяется только к новому BUY, но не пересчитывает SELL.
-        new_order = await self._flip_order(
+        new_order = await self._next_order_after_fill(
             order, OrderSide.SELL, order.price_sell, order_amount,
         )
         if new_order is not None:
@@ -342,7 +342,11 @@ class GridEngine:
         if strategy == StrategyType.REVERSE:
             state.realized_base_pnl += net_base
 
-        base_amount = self._calc_lot(order.price)
+        # Cashflow is made of fixed, independent sublots.  A completed
+        # sublot restarts with its own executed amount — never with the full
+        # parent lot_quote.  Capitalization, when explicitly enabled, is the
+        # only allowed source of a different next amount.
+        base_amount = order_amount if self._is_cashflow else self._calc_lot(order.price)
         sizing = OrderSizingPolicy.next_buy_amount(
             strategy=strategy,
             base_amount=base_amount,
@@ -354,7 +358,9 @@ class GridEngine:
             capitalization_percent=self.params.capitalization_percent,
             max_order_quote=self.params.capitalization_max_order_quote,
         )
-        new_order = await self._flip_order(order, OrderSide.BUY, order.price, sizing.amount)
+        new_order = await self._next_order_after_fill(
+            order, OrderSide.BUY, order.price, sizing.amount,
+        )
         if new_order is not None:
             strategy_profit = net_base if strategy == StrategyType.REVERSE else net_quote
             new_order.profit = order.profit + strategy_profit
@@ -362,6 +368,44 @@ class GridEngine:
             state.orders.append(new_order)
 
         return state
+
+    async def _next_order_after_fill(
+        self,
+        source: LiveOrder,
+        new_side: OrderSide,
+        price: Decimal,
+        amount: Decimal,
+    ) -> LiveOrder | None:
+        """Create the next order without mixing Cashflow sublot lifecycles.
+
+        Simple/Adaptive/Reverse retain the immediate mirror placement.  Each
+        Cashflow branch instead waits for *its own* configured timer after a
+        fill.  There is deliberately no shared queue: simultaneous fills may
+        become simultaneously due, while unrelated branches never block one
+        another.
+        """
+        if not self._is_cashflow:
+            return await self._flip_order(source, new_side, price, amount)
+
+        filled_at = source.filled_at or datetime.now(UTC)
+        if new_side == OrderSide.BUY:
+            pair_buy = price
+            pair_sell = price + self.params.profit_step
+        else:
+            pair_sell = price
+            pair_buy = price - self.params.profit_step
+        return LiveOrder(
+            id=uuid.uuid4(),
+            side=new_side,
+            price=pair_buy,
+            price_sell=pair_sell,
+            amount=amount,
+            status=OrderStatus.PENDING,
+            exchange_order_id="",
+            # grid_index is the durable identity of a Cashflow sublot branch.
+            grid_index=source.grid_index,
+            scheduled_at=filled_at + timedelta(seconds=self.params.cashflow_time_shift_sec),
+        )
 
     def _calc_profit(self, order: LiveOrder, order_amount: Decimal) -> tuple[Decimal, Decimal]:
         """Вернуть чистую прибыль одновременно в quote и base.
