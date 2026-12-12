@@ -118,9 +118,8 @@ async def test_cashflow_does_not_rebuild_complete_grid_at_boundary() -> None:
     result = await engine.tick(state, now)
 
     assert result is state
-    # One first fill creates its delayed mirror and the required central lot;
-    # no full boundary rebuild replaces the existing Cashflow branches.
-    assert len(state.orders) == 4
+    # Central replaces the boundary branch; it is not an extra parent lot.
+    assert len(state.orders) == 3
     assert state.cashflow_central_lot_placed is True
 
 
@@ -188,8 +187,13 @@ async def test_cashflow_places_central_parent_lot_after_first_fill() -> None:
         status=OrderStatus.PLACED, exchange_order_id="base-branch-1",
         grid_index=0, filled_at=filled_at,
     )
+    boundary = [LiveOrder(
+        id=uuid.uuid4(), side=OrderSide.SELL,
+        price=Decimal("1.01"), price_sell=Decimal("1.02"), amount=Decimal("5"),
+        status=OrderStatus.PLACED, exchange_order_id=f"boundary-{index}", grid_index=index + 1,
+    ) for index in range(3)]
     state = GridState(
-        center_price=Decimal("1"), orders=[first_lower_buy],
+        center_price=Decimal("1"), orders=[first_lower_buy, *boundary],
         cashflow_reference_price=Decimal("1"),
     )
 
@@ -200,6 +204,7 @@ async def test_cashflow_places_central_parent_lot_after_first_fill() -> None:
     assert len(central) == 3
     assert all(order.side == OrderSide.SELL for order in central)
     assert all(order.amount == Decimal("5") for order in central)
+    assert all(order.price_sell == Decimal("1") for order in central)
     assert [order.scheduled_at for order in central] == [
         filled_at + timedelta(seconds=20),
         filled_at + timedelta(seconds=40),

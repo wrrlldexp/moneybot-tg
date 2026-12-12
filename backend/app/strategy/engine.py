@@ -300,7 +300,7 @@ class GridEngine:
                 break
 
         if self._is_cashflow and not state.cashflow_central_lot_placed:
-            self._schedule_cashflow_central_lot(state, filled_order)
+            await self._schedule_cashflow_central_lot(state, filled_order)
 
         order_amount = filled_amount if filled_amount is not None else filled_order.amount
         strategy = self.params.strategy
@@ -314,7 +314,7 @@ class GridEngine:
 
         return state
 
-    def _schedule_cashflow_central_lot(self, state: GridState, filled_order: LiveOrder) -> None:
+    async def _schedule_cashflow_central_lot(self, state: GridState, filled_order: LiveOrder) -> None:
         """Schedule the one central parent lot required by Cashflow.
 
         A base grid has a two-step gap around its reference price.  The first
@@ -324,33 +324,29 @@ class GridEngine:
         """
         reference = state.cashflow_reference_price or state.center_price
         central_side = OrderSide.SELL if filled_order.side == OrderSide.BUY else OrderSide.BUY
-        total_amount = self._cashflow_parent_amount(reference)
-        parts = self._split_cashflow_parent(total_amount)
-        first_index = max((order.grid_index for order in state.orders), default=-1) + 1
         base_time = filled_order.filled_at or datetime.now(UTC)
-
-        for sublot_index, amount in enumerate(parts):
-            if central_side == OrderSide.BUY:
-                price_buy = reference
-                price_sell = reference + self.params.profit_step
-            else:
-                price_buy = reference - self.params.profit_step
-                price_sell = reference
-            state.orders.append(LiveOrder(
-                id=uuid.uuid4(),
-                side=central_side,
-                price=price_buy,
-                price_sell=price_sell,
-                amount=amount,
-                status=OrderStatus.PENDING,
-                exchange_order_id="",
-                grid_index=first_index + sublot_index,
-                # A central sublot is also a sublot: its timer begins from
-                # the first fill that created this central parent lot.
-                scheduled_at=base_time + timedelta(
-                    seconds=self.params.cashflow_time_shift_sec * (sublot_index + 1)
-                ),
-            ))
+        # Central is a replacement of the nearest opposite boundary parent,
+        # not a 21st parent that needs extra capital.
+        candidates = [o for o in state.orders if o.side == central_side and o.status in (OrderStatus.PENDING, OrderStatus.PLACED)]
+        if central_side == OrderSide.SELL:
+            boundary = min((o.price_sell for o in candidates if o.price_sell > reference), default=None)
+            price_buy, price_sell = reference - self.params.profit_step, reference
+            selected = [o for o in candidates if o.price_sell == boundary]
+        else:
+            boundary = max((o.price for o in candidates if o.price < reference), default=None)
+            price_buy, price_sell = reference, reference + self.params.profit_step
+            selected = [o for o in candidates if o.price == boundary]
+        if len(selected) != self.params.cashflow_sublot_count:
+            raise ValueError("Не найдена полная граничная ветка для central Cashflow lot")
+        for index, order in enumerate(selected):
+            if order.status == OrderStatus.PLACED:
+                await self.executor.cancel_order(order.exchange_order_id)
+            order.side = central_side
+            order.price = price_buy
+            order.price_sell = price_sell
+            order.status = OrderStatus.PENDING
+            order.exchange_order_id = ""
+            order.scheduled_at = base_time + timedelta(seconds=self.params.cashflow_time_shift_sec * (index + 1))
         state.cashflow_central_lot_placed = True
 
     def _cashflow_parent_amount(self, price: Decimal) -> Decimal:
