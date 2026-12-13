@@ -210,3 +210,20 @@ async def test_cashflow_places_central_parent_lot_after_first_fill() -> None:
         filled_at + timedelta(seconds=20),
         filled_at + timedelta(seconds=20),
     ]
+
+
+@pytest.mark.asyncio
+async def test_cashflow_first_fill_does_not_duplicate_central_price() -> None:
+    """With profit equal to step, the first mirror would otherwise overlap central."""
+    params = GridParams(strategy=StrategyType.CASHFLOW, lot_size=Decimal("6"),
+        profit_step=Decimal("0.00001"), grid_step=Decimal("0.00001"),
+        levels_below=1, levels_above=1, fee=Decimal("0"), cashflow_sublot_count=1,
+        cashflow_time_shift_sec=15)
+    engine = GridEngine(params, PaperExecutor(initial_base=Decimal("100"), initial_quote=Decimal("100"), fee=Decimal("0")))
+    now = datetime.now(UTC)
+    source = LiveOrder(id=uuid.uuid4(), side=OrderSide.BUY, price=Decimal("0.99999"), price_sell=Decimal("1"), amount=Decimal("6"), status=OrderStatus.PLACED, exchange_order_id="source", grid_index=0, filled_at=now)
+    boundary = LiveOrder(id=uuid.uuid4(), side=OrderSide.SELL, price=Decimal("1"), price_sell=Decimal("1.00001"), amount=Decimal("6"), status=OrderStatus.PLACED, exchange_order_id="boundary", grid_index=1)
+    state = GridState(center_price=Decimal("1"), orders=[source, boundary], cashflow_reference_price=Decimal("1"))
+    await engine.on_order_filled(state, source)
+    active_at_center = [o for o in state.orders if o.side == OrderSide.SELL and o.status == OrderStatus.PENDING and o.price_sell == Decimal("1")]
+    assert len(active_at_center) == 1

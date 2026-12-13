@@ -294,17 +294,23 @@ class GridEngine:
                 order.filled_at = filled_order.filled_at
                 break
 
+        central_created = False
         if self._is_cashflow and not state.cashflow_central_lot_placed:
             await self._schedule_cashflow_central_lot(state, filled_order)
+            central_created = True
 
         order_amount = filled_amount if filled_amount is not None else filled_order.amount
         strategy = self.params.strategy
 
         if filled_order.side == OrderSide.BUY:
             # Купили → продаём
+            if central_created and filled_order.price_sell == (state.cashflow_reference_price or state.center_price):
+                return state
             state = await self._handle_buy_filled(state, filled_order, order_amount, strategy)
         else:
             # Продали → покупаем
+            if central_created and filled_order.price == (state.cashflow_reference_price or state.center_price):
+                return state
             state = await self._handle_sell_filled(state, filled_order, order_amount, strategy)
 
         return state
