@@ -207,6 +207,6 @@ async def test_cashflow_places_central_parent_lot_after_first_fill() -> None:
     assert all(order.price_sell == Decimal("1") for order in central)
     assert [order.scheduled_at for order in central] == [
         filled_at + timedelta(seconds=20),
-        filled_at + timedelta(seconds=40),
-        filled_at + timedelta(seconds=60),
+        filled_at + timedelta(seconds=20),
+        filled_at + timedelta(seconds=20),
     ]

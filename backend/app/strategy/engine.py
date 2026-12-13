@@ -333,7 +333,7 @@ class GridEngine:
             selected = [o for o in candidates if o.price == boundary]
         if len(selected) != self.params.cashflow_sublot_count:
             raise ValueError("Не найдена полная граничная ветка для central Cashflow lot")
-        for index, order in enumerate(selected):
+        for order in selected:
             if order.status == OrderStatus.PLACED:
                 await self.executor.cancel_order(order.exchange_order_id)
             order.side = central_side
@@ -341,7 +341,9 @@ class GridEngine:
             order.price_sell = price_sell
             order.status = OrderStatus.PENDING
             order.exchange_order_id = ""
-            order.scheduled_at = base_time + timedelta(seconds=self.params.cashflow_time_shift_sec * (index + 1))
+            # Central is one parent lot: its independent sublots are released
+            # in parallel after the same personal delay from the first fill.
+            order.scheduled_at = base_time + timedelta(seconds=self.params.cashflow_time_shift_sec)
         state.cashflow_central_lot_placed = True
 
     def _cashflow_parent_amount(self, price: Decimal) -> Decimal:
