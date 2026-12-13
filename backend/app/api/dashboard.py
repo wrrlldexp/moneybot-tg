@@ -100,7 +100,9 @@ async def get_dashboard(
         order_result = await db.execute(
             select(
                 GridOrder.grid_id,
-                func.count(GridOrder.id).label("total"),
+                func.count(GridOrder.id).filter(
+                    GridOrder.status.in_((OrderStatus.PENDING, OrderStatus.PLACED))
+                ).label("total"),
                 func.count(GridOrder.id).filter(GridOrder.status == OrderStatus.FILLED).label("filled"),
             )
             .where(GridOrder.grid_id.in_(grid_ids))

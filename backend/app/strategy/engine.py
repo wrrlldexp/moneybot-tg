@@ -257,15 +257,10 @@ class GridEngine:
                 pending.grid_index, pending.amount,
             )
             if placed is None:
-                # This batch is all-or-nothing.  Existing earlier sublots stay
-                # independent; only the current release batch is rolled back.
-                await asyncio.gather(
-                    *(self.executor.cancel_order(order.exchange_order_id) for order in placed_now),
-                    return_exceptions=True,
-                )
-                for order in placed_now:
-                    order.status = OrderStatus.CANCELLED
-                raise ValueError("Биржа отклонила запланированный cashflow sublot")
+                # A rejected branch does not own the other branches' capital.
+                # Keep it isolated and retry after its personal interval.
+                pending.scheduled_at = now + timedelta(seconds=self.params.cashflow_time_shift_sec)
+                continue
             pending.status = placed.status
             pending.exchange_order_id = placed.exchange_order_id
             pending.price = placed.price
