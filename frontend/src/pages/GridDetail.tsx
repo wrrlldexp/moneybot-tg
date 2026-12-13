@@ -333,6 +333,9 @@ export function GridDetailPage() {
                   {order.filled_at && (
                     <span>Исполнен: {new Date(order.filled_at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
                   )}
+                  {order.status === "pending" && order.scheduled_at && (
+                    <span className="font-medium text-blue-300">Личный таймер до: {new Date(order.scheduled_at).toLocaleString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+                  )}
                 </div>
               </div>
             ))}
