@@ -65,6 +65,7 @@ class GridResponse(ORMModel):
     margin_auto_borrow: bool = False
     margin_max_debt_quote: Decimal | None = None
     margin_min_level: Decimal | None = None
+    margin_interest_hours: int | None = None
     id: UUID
     account_id: UUID
     name: str

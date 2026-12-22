@@ -13,6 +13,7 @@ from app.schemas.common import GridOrderResponse, GridResponse, TradeEventRespon
 class GridCreate(BaseModel):
     market_mode: Literal["spot", "isolated_margin"] = "spot"
     margin_auto_borrow: bool = False
+    margin_interest_hours: int | None = Field(default=None, gt=0, le=2147483647)
     margin_max_debt_quote: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=8)
     margin_min_level: Decimal | None = Field(default=None, gt=1, max_digits=20, decimal_places=8)
     account_id: UUID  # M-7: UUID вместо str — автоматическая валидация 422
@@ -28,10 +29,12 @@ class GridCreate(BaseModel):
 
     @model_validator(mode="after")
     def check_lot(self) -> "GridCreate":
-        if self.market_mode == "spot" and (self.margin_auto_borrow or self.margin_max_debt_quote or self.margin_min_level):
+        if self.market_mode == "spot" and (self.margin_auto_borrow or self.margin_max_debt_quote or self.margin_min_level or self.margin_interest_hours):
             raise ValueError("Маржинальные настройки доступны только для Isolated Margin")
         if self.margin_auto_borrow and (self.margin_max_debt_quote is None or self.margin_min_level is None):
             raise ValueError("Для автозайма укажите лимит долга и минимальный уровень маржи этой сетки")
+        if self.margin_auto_borrow and self.margin_interest_hours is None:
+            raise ValueError("Для автозайма укажите горизонт расчёта процентов в часах")
         if not self.lot_size and not self.lot_quote:
             raise ValueError("Укажите lot_size или lot_quote")
         # Если задан lot_quote но не lot_size — ставим заглушку, реальный расчёт по lot_quote в engine

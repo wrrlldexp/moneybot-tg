@@ -102,6 +102,7 @@ async def create_grid(
         margin_auto_borrow=payload.margin_auto_borrow,
         margin_max_debt_quote=payload.margin_max_debt_quote,
         margin_min_level=payload.margin_min_level,
+        margin_interest_hours=payload.margin_interest_hours,
         account_id=payload.account_id,
         created_by_id=current_user.id,
         name=payload.name,

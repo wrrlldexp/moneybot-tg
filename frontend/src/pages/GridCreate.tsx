@@ -29,6 +29,7 @@ export function GridCreatePage() {
     market_mode: params.get("market") === "isolated_margin" ? "isolated_margin" : "spot",
     margin_auto_borrow: false,
     margin_min_level: "",
+    margin_interest_hours: "",
     margin_max_debt_quote: "",
     strategy: "simple" as StrategyType,
     capitalization_enabled: false,
@@ -63,6 +64,7 @@ export function GridCreatePage() {
         ...form,
         margin_auto_borrow: form.market_mode === "isolated_margin" && form.margin_auto_borrow,
         margin_min_level: form.market_mode === "isolated_margin" && form.margin_auto_borrow ? form.margin_min_level : null,
+        margin_interest_hours: form.market_mode === "isolated_margin" && form.margin_auto_borrow ? form.margin_interest_hours : null,
         margin_max_debt_quote: form.market_mode === "isolated_margin" && form.margin_auto_borrow ? form.margin_max_debt_quote : null,
         lot_size: form.lot_size || null,
         lot_quote: form.lot_quote && form.lot_quote !== "0" ? form.lot_quote : null,
@@ -107,6 +109,7 @@ export function GridCreatePage() {
         {form.margin_auto_borrow && <>
           <label className="block">Максимальный долг в валюте котировки<Input value={form.margin_max_debt_quote} onChange={e=>setForm({...form,margin_max_debt_quote:e.target.value})}/></label>
           <label className="block">Минимальный уровень маржи<Input value={form.margin_min_level} onChange={e=>setForm({...form,margin_min_level:e.target.value})}/></label>
+          <label className="block">Горизонт расчёта процентов, ч<Input type="number" min="1" step="1" required value={form.margin_interest_hours} onChange={e=>setForm({...form,margin_interest_hours:e.target.value})}/></label>
         </>}
       </fieldset>}
       <Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Название" />

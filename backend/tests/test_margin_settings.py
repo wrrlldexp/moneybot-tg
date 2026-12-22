@@ -16,10 +16,10 @@ def test_spot_default_and_separate_margin_limits():
     assert settings().market_mode == "spot"
     with pytest.raises(ValidationError):
         settings(margin_auto_borrow=True, margin_min_level=2, margin_max_debt_quote=10)
-    for missing in ("margin_min_level", "margin_max_debt_quote"):
-        limits = dict(margin_min_level=2, margin_max_debt_quote=10)
+    for missing in ("margin_min_level", "margin_max_debt_quote", "margin_interest_hours"):
+        limits = dict(margin_min_level=2, margin_max_debt_quote=10, margin_interest_hours=6)
         del limits[missing]
         with pytest.raises(ValidationError):
             settings(market_mode="isolated_margin", margin_auto_borrow=True, **limits)
     assert settings(market_mode="isolated_margin", margin_auto_borrow=True,
-                    margin_min_level=2, margin_max_debt_quote=10).margin_auto_borrow
+                    margin_min_level=2, margin_max_debt_quote=10, margin_interest_hours=6).margin_auto_borrow

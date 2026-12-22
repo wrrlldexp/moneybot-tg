@@ -33,6 +33,7 @@ class Grid(Base, UUIDMixin, TimestampMixin):
     margin_auto_borrow: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
     margin_max_debt_quote: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
     margin_min_level: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
+    margin_interest_hours: Mapped[int | None] = mapped_column(Integer)
     symbol: Mapped[str] = mapped_column(String(20), nullable=False)  # "BTC/USDT"
 
     mode: Mapped[GridMode] = mapped_column(
