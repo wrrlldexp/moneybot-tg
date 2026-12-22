@@ -39,7 +39,20 @@ async def preview_isolated_grid(grid) -> dict:
                 required += amount * price if buy else amount
             assets.append({**{k: asset[k] for k in ("asset", "free", "locked", "borrowed", "interest")},
                            "required": str(required), "shortfall": str(max(Decimal(0), required - Decimal(asset["free"])))})
+        if grid.margin_auto_borrow:
+            if not grid.margin_interest_hours:
+                raise ValueError("Укажите горизонт оценки процентов для этой сетки")
+            rates = await ex.exchange.sapi_get_margin_next_hourly_interest_rate({
+                "assets": ",".join(a["asset"] for a in assets), "isIsolated": "TRUE",
+            })
+            hourly = {r["asset"]: Decimal(r["nextHourlyInterestRate"]) for r in rates}
+            for asset in assets:
+                rate = hourly.get(asset["asset"])
+                if rate is None or not rate.is_finite() or rate < 0:
+                    raise ValueError("Нет подтверждённой ставки займа для актива")
+                asset["estimated_interest"] = str(Decimal(asset["shortfall"]) * rate * grid.margin_interest_hours)
         return {"symbol": grid.symbol, "as_of": datetime.now(UTC), "assets": assets,
+                "interest_hours": grid.margin_interest_hours,
                 "margin_level": pair["marginLevel"], "center_price": str(center)}
     finally:
         await ex.close()

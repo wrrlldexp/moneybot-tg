@@ -6,7 +6,8 @@ import { Card } from "./Card";
 interface Snapshot {
   margin_level: string;
   as_of: string;
-  assets: Array<{ asset: string; free: string; locked: string; borrowed: string; interest: string; required: string; shortfall: string }>;
+  interest_hours: number | null;
+  assets: Array<{ asset: string; free: string; locked: string; borrowed: string; interest: string; required: string; shortfall: string; estimated_interest?: string }>;
 }
 
 export function MarginPreview({ gridId }: { gridId: string }) {
@@ -26,6 +27,8 @@ export function MarginPreview({ gridId }: { gridId: string }) {
         <thead><tr>{["Актив", "Свободно", "В ордерах", "Долг", "Проценты", "На старт", "Дефицит"].map(label => <th className="p-2" key={label}>{label}</th>)}</tr></thead>
         <tbody>{query.data.assets.map(a => <tr key={a.asset}>{[a.asset,a.free,a.locked,a.borrowed,a.interest,a.required,a.shortfall].map((value,i) => <td className="p-2" key={i}>{value}</td>)}</tr>)}</tbody>
       </table></div>
+      {query.data.interest_hours && query.data.assets.some(asset => asset.estimated_interest !== undefined) &&
+        <p>Оценка процентов на дополнительный заём за {query.data.interest_hours} ч при постоянной ставке: {query.data.assets.map(a => `${a.estimated_interest} ${a.asset}`).join(" · ")}</p>}
     </>}
   </Card>;
 }
