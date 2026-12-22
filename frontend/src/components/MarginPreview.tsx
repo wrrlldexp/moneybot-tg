@@ -4,6 +4,7 @@ import { Button } from "./Button";
 import { Card } from "./Card";
 
 interface Snapshot {
+  wallet_start_conflicts: string[];
   margin_level: string;
   as_of: string;
   interest_hours: number | null;
@@ -23,6 +24,10 @@ export function MarginPreview({ gridId }: { gridId: string }) {
     {query.isError && <p role="alert">Ошибка сверки с Binance. Проверьте права ключа и доступность пары.</p>}
     {query.data && !query.isError && <>
       <p>Уровень маржи {query.data.margin_level} · {new Date(query.data.as_of).toLocaleString()}</p>
+      {query.data.wallet_start_conflicts.length > 0 && <div role="alert">
+        <strong>Перед новым запуском требуется сверка счёта</strong>
+        <ul>{query.data.wallet_start_conflicts.map(reason => <li key={reason}>{reason}</li>)}</ul>
+      </div>}
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead><tr>{["Актив", "Свободно", "В ордерах", "Долг", "Проценты", "На старт", "Дефицит"].map(label => <th className="p-2" key={label}>{label}</th>)}</tr></thead>
         <tbody>{query.data.assets.map(a => <tr key={a.asset}>{[a.asset,a.free,a.locked,a.borrowed,a.interest,a.required,a.shortfall].map((value,i) => <td className="p-2" key={i}>{value}</td>)}</tr>)}</tbody>

@@ -7,6 +7,25 @@ from app.strategy.engine import GridEngine
 from app.strategy.executors.ccxt_executor import CcxtExecutor
 
 
+def wallet_start_conflicts(pair: dict, orders: list) -> list[str]:
+    """Check a fresh start. Existing liabilities cannot be attributed to a new grid."""
+    if not isinstance(orders, list):
+        raise ValueError("Нет подтверждённого списка маржинальных ордеров")
+    conflicts = []
+    if orders:
+        conflicts.append(f"Открытых ордеров на isolated-счёте пары: {len(orders)}")
+    for key in ("baseAsset", "quoteAsset"):
+        asset = pair[key]
+        for field in ("borrowed", "interest"):
+            value = Decimal(asset[field])
+            if not value.is_finite() or value < 0:
+                raise ValueError("Некорректная сумма обязательств isolated-счёта")
+            if value > 0:
+                label = "Долг" if field == "borrowed" else "Проценты"
+                conflicts.append(f"{label}: {value} {asset['asset']}")
+    return conflicts
+
+
 async def preview_isolated_grid(grid) -> dict:
     account = grid.account
     if grid.market_mode != "isolated_margin" or account.exchange.lower() != "binance" or account.is_testnet:
@@ -20,6 +39,8 @@ async def preview_isolated_grid(grid) -> dict:
         pair = next((p for p in wallet["assets"] if p["symbol"] == market["id"]), None)
         if not pair:
             raise ValueError("Изолированный кошелёк этой пары не открыт")
+        orders = await ex.exchange.sapi_get_margin_openorders({"symbol": market["id"], "isIsolated": "TRUE"})
+        conflicts = wallet_start_conflicts(pair, orders)
         ticker = await ex.get_ticker()
         if ticker.bid <= 0 or ticker.ask < ticker.bid:
             raise ValueError("Недоступна актуальная котировка")
@@ -52,6 +73,7 @@ async def preview_isolated_grid(grid) -> dict:
                     raise ValueError("Нет подтверждённой ставки займа для актива")
                 asset["estimated_interest"] = str(Decimal(asset["shortfall"]) * rate * grid.margin_interest_hours)
         return {"symbol": grid.symbol, "as_of": datetime.now(UTC), "assets": assets,
+                "wallet_start_conflicts": conflicts,
                 "interest_hours": grid.margin_interest_hours,
                 "margin_level": pair["marginLevel"], "center_price": str(center)}
     finally:
