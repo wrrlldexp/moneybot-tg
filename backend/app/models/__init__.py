@@ -13,6 +13,7 @@ from app.models.enums import (
 )
 from app.models.exchange_account import ExchangeAccount
 from app.models.grid import Grid, GridOrder
+from app.models.margin import IsolatedWalletOwner
 from app.models.user import User, UserInvite
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
     "GridAnalyticsSession",
     "ExchangeAccount",
     "Grid",
+    "IsolatedWalletOwner",
     "GridMode",
     "GridOrder",
     "GridStatus",
