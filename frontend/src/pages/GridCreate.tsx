@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 
 import { listAccounts } from "../api/accounts";
@@ -19,12 +19,17 @@ const STRATEGY_LABELS: Record<StrategyType, string> = {
 
 export function GridCreatePage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { data: accounts = [] } = useQuery({ queryKey: ["accounts"], queryFn: listAccounts });
   const [form, setForm] = useState({
     account_id: "",
     name: "BTC Grid",
     symbol: "BTC/USDT",
     mode: "paper",
+    market_mode: params.get("market") === "isolated_margin" ? "isolated_margin" : "spot",
+    margin_auto_borrow: false,
+    margin_min_level: "",
+    margin_max_debt_quote: "",
     strategy: "simple" as StrategyType,
     capitalization_enabled: false,
     capitalization_percent: "100",
@@ -56,6 +61,9 @@ export function GridCreatePage() {
     try {
       const grid = await createGrid({
         ...form,
+        margin_auto_borrow: form.market_mode === "isolated_margin" && form.margin_auto_borrow,
+        margin_min_level: form.market_mode === "isolated_margin" && form.margin_auto_borrow ? form.margin_min_level : null,
+        margin_max_debt_quote: form.market_mode === "isolated_margin" && form.margin_auto_borrow ? form.margin_max_debt_quote : null,
         lot_size: form.lot_size || null,
         lot_quote: form.lot_quote && form.lot_quote !== "0" ? form.lot_quote : null,
         levels_above: Number(form.levels_above) || 0,
@@ -86,11 +94,26 @@ export function GridCreatePage() {
   return (
     <Card className="space-y-4">
       <h1 className="text-2xl font-bold">Создать сетку</h1>
+      <label className="block">Рынок
+        <Select value={form.market_mode} onChange={event => setForm({ ...form, market_mode: event.target.value, account_id: "" })}>
+          <option value="spot">Спот</option>
+          <option value="isolated_margin">Binance Isolated Margin · черновик</option>
+        </Select>
+      </label>
+      {form.market_mode === "isolated_margin" && <p>Сохранение параметров сетки. Маржинальный запуск пока закрыт.</p>}
+      {form.market_mode === "isolated_margin" && <fieldset className="space-y-2">
+        <legend>Финансирование сетки</legend>
+        <label><input type="checkbox" checked={form.margin_auto_borrow} onChange={e => setForm({...form, margin_auto_borrow:e.target.checked})}/> Автозаём</label>
+        {form.margin_auto_borrow && <>
+          <label className="block">Максимальный долг в валюте котировки<Input value={form.margin_max_debt_quote} onChange={e=>setForm({...form,margin_max_debt_quote:e.target.value})}/></label>
+          <label className="block">Минимальный уровень маржи<Input value={form.margin_min_level} onChange={e=>setForm({...form,margin_min_level:e.target.value})}/></label>
+        </>}
+      </fieldset>}
       <Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Название" />
       <Input value={form.symbol} onChange={(event) => setForm({ ...form, symbol: event.target.value })} placeholder="Пара" />
       <Select value={form.account_id} onChange={(event) => setForm({ ...form, account_id: event.target.value })}>
         <option value="">Выбери аккаунт</option>
-        {accounts.map((account) => (
+        {accounts.filter(account => form.market_mode === "spot" || account.exchange.toLowerCase() === "binance").map((account) => (
           <option key={account.id} value={account.id}>
             {account.name}
           </option>

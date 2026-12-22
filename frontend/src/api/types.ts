@@ -39,6 +39,7 @@ export interface ExchangeAccount {
 }
 
 export interface Grid {
+  market_mode?: "spot" | "isolated_margin";
   id: string;
   account_id: string;
   name: string;

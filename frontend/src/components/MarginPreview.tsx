@@ -1,0 +1,31 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "../api/client";
+import { Button } from "./Button";
+import { Card } from "./Card";
+
+interface Snapshot {
+  margin_level: string;
+  as_of: string;
+  assets: Array<{ asset: string; free: string; locked: string; borrowed: string; interest: string; required: string; shortfall: string }>;
+}
+
+export function MarginPreview({ gridId }: { gridId: string }) {
+  const query = useQuery({
+    queryKey: ["isolated-preview", gridId],
+    queryFn: async () => (await apiClient.get<Snapshot>(`/api/grids/${gridId}/margin-preview`)).data,
+    enabled: false,
+    retry: false,
+  });
+  return <Card className="space-y-3">
+    <h2 className="text-lg font-semibold">Изолированный счёт пары</h2>
+    <Button loading={query.isFetching} onClick={() => void query.refetch()}>Проверить финансирование</Button>
+    {query.isError && <p role="alert">Ошибка сверки с Binance. Проверьте права ключа и доступность пары.</p>}
+    {query.data && !query.isError && <>
+      <p>Уровень маржи {query.data.margin_level} · {new Date(query.data.as_of).toLocaleString()}</p>
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+        <thead><tr>{["Актив", "Свободно", "В ордерах", "Долг", "Проценты", "На старт", "Дефицит"].map(label => <th className="p-2" key={label}>{label}</th>)}</tr></thead>
+        <tbody>{query.data.assets.map(a => <tr key={a.asset}>{[a.asset,a.free,a.locked,a.borrowed,a.interest,a.required,a.shortfall].map((value,i) => <td className="p-2" key={i}>{value}</td>)}</tr>)}</tbody>
+      </table></div>
+    </>}
+  </Card>;
+}

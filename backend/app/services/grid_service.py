@@ -155,6 +155,8 @@ async def _persist_state(db: AsyncSession, grid: Grid, state: GridState) -> None
 
 
 async def _create_executor(account: ExchangeAccount, grid: Grid) -> Executor:
+    if grid.market_mode != "spot":
+        raise ValueError("Маржинальное исполнение пока недоступно")
     return account.to_executor(paper_mode=grid.mode == GridMode.PAPER, symbol=grid.symbol)
 
 
@@ -262,6 +264,8 @@ async def _ensure_runtime(db: AsyncSession, grid: Grid) -> tuple[GridEngine, Gri
 
 async def start_grid(db: AsyncSession, grid_id: uuid.UUID) -> Grid:
     grid = await _load_grid(db, grid_id)
+    if grid.market_mode != "spot":
+        raise ValueError("Запуск маржинальной сетки закрыт до проверки isolated-исполнителя")
 
     # API control-plane: никаких Executor/GridEngine и биржевых вызовов.
     async with registry.get_lock(grid.id):

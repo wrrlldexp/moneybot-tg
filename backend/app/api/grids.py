@@ -31,6 +31,21 @@ from app.services.grid_service import request_stop_grid, start_grid
 router = APIRouter()
 
 
+@router.get("/{grid_id}/margin-preview")
+async def margin_preview(grid_id: UUID, db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPERADMIN))):
+    from app.services.margin_preview import preview_isolated_grid
+    grid = await _get_grid(db, current_user, grid_id)
+    if grid.account.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Требуется владелец счёта")
+    try:
+        return await preview_isolated_grid(grid)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Не удалось сверить isolated-счёт с Binance") from exc
+
+
 async def _get_grid(db: AsyncSession, user: User, grid_id: UUID) -> Grid:
     query = (
         select(Grid)
@@ -76,10 +91,17 @@ async def create_grid(
             ExchangeAccount.owner_id == current_user.id,
         )
     )
-    if account_result.scalar_one_or_none() is None:
+    account = account_result.scalar_one_or_none()
+    if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
+    if payload.market_mode == "isolated_margin" and account.exchange.lower() != "binance":
+        raise HTTPException(status_code=422, detail="Isolated Margin поддерживается для Binance")
 
     grid = Grid(
+        market_mode=payload.market_mode,
+        margin_auto_borrow=payload.margin_auto_borrow,
+        margin_max_debt_quote=payload.margin_max_debt_quote,
+        margin_min_level=payload.margin_min_level,
         account_id=payload.account_id,
         created_by_id=current_user.id,
         name=payload.name,
@@ -155,6 +177,8 @@ async def update_grid(
     # exclude_unset сохраняет намеренное null для nullable-настроек (например,
     # снятие лимита капитализации), но не затрагивает непереданные поля.
     changes = payload.model_dump(exclude_unset=True)
+    if grid.market_mode == "isolated_margin" and "symbol" in changes and changes["symbol"] != grid.symbol:
+        raise HTTPException(status_code=409, detail="Пара isolated-сетки закреплена при создании")
 
     if grid.status in (GridStatus.RUNNING, GridStatus.STOPPING):
         # На работающей сетке разрешены только безопасные параметры
@@ -235,7 +259,8 @@ async def delete_grid(
     placed_orders = [o for o in grid.orders if o.status == OrderStatus.PLACED and o.exchange_order_id]
     if placed_orders:
         try:
-            executor = grid.account.to_executor(paper_mode=False, symbol=grid.symbol)
+            from app.services.grid_service import _create_executor
+            executor = await _create_executor(grid.account, grid)
             for order in placed_orders:
                 try:
                     await executor.cancel_order(order.exchange_order_id)

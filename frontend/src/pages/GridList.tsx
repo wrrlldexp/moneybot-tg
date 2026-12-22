@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { botEmergencyStop } from "../api/bot";
 import { deleteGrid, listGrids, stopGrid } from "../api/grids";
@@ -14,7 +14,11 @@ import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
 
 export function GridListPage() {
-  const { data: grids = [], isLoading } = useQuery({ queryKey: ["grids"], queryFn: listGrids });
+  const { data: allGrids = [], isLoading } = useQuery({ queryKey: ["grids"], queryFn: listGrids });
+  const [params, setParams] = useSearchParams();
+  const market = params.get("market") === "isolated_margin" ? "isolated_margin" : "spot";
+  const grids = allGrids.filter(grid => (grid.market_mode ?? "spot") === market);
+  const createUrl = `/grids/new?market=${market}`;
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((state) => state.user);
   const canManage = currentUser?.role === "admin" || currentUser?.role === "superadmin" || currentUser?.role === "ultraadmin";
@@ -49,6 +53,10 @@ export function GridListPage() {
     <Card className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold">Торговые сетки</h1>
+        <div aria-label="Рынок" className="flex gap-2">
+          <Button aria-pressed={market === "spot"} onClick={() => setParams({ market: "spot" })}>Спот</Button>
+          <Button aria-pressed={market === "isolated_margin"} onClick={() => setParams({ market: "isolated_margin" })}>Маржа</Button>
+        </div>
         <div className="flex items-center gap-2">
           {canManage && hasRunning && (
             <Button
@@ -59,7 +67,7 @@ export function GridListPage() {
             </Button>
           )}
           {canManage && (
-            <Link to="/grids/new">
+            <Link to={createUrl}>
               <Button>+ Создать сетку</Button>
             </Link>
           )}
@@ -71,7 +79,7 @@ export function GridListPage() {
       ) : grids.length === 0 ? (
         <Empty icon={BarChart3} title="Сеток пока нет" description="Создайте первую торговую сетку">
           {canManage && (
-            <Link to="/grids/new"><Button>+ Создать сетку</Button></Link>
+            <Link to={createUrl}><Button>+ Создать сетку</Button></Link>
           )}
         </Empty>
       ) : (

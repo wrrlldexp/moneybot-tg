@@ -12,6 +12,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Input } from "../components/Input";
 import { Modal } from "../components/Modal";
+import { MarginPreview } from "../components/MarginPreview";
 import { Spinner } from "../components/Spinner";
 import { useToast } from "../components/Toast";
 
@@ -164,6 +165,7 @@ export function GridDetailPage() {
 
   return (
     <div className="space-y-5">
+      {grid.market_mode === "isolated_margin" && <MarginPreview gridId={grid.id} />}
       <Card className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="text-2xl font-bold">{grid.name}</div>
@@ -180,7 +182,7 @@ export function GridDetailPage() {
             <>
               <Button
                 loading={toggling}
-                disabled={toggling || isStopping}
+                disabled={toggling || isStopping || (!isRunning && grid.market_mode === "isolated_margin")}
                 onClick={async () => {
                   setToggling(true);
                   try {
